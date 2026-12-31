@@ -88,13 +88,6 @@ function startPlayerSearch(kind, targetId) {
   renderAll();
 }
 
-function getTradeConditionAdjustment(item) {
-  if (!item?.cards?.length || !Number.isFinite(item.condition)) return 0;
-  if (item.condition >= 70) return 5;
-  if (item.condition <= 50) return -3;
-  return 0;
-}
-
 function getTradeCalculation(session = state.tradeSession) {
   const npc = state.npcs.find((candidate) => candidate.id === session?.npcId);
   const offered = state.player.loot.filter((item) => session?.offeredSerials.includes(item.serial));
@@ -196,21 +189,19 @@ function acceptTrade() {
   if (!npc || !requested || !offered.length || happiness < 0) return renderTradeModal();
 
   for (const item of offered) {
-    state.player.loot = state.player.loot.filter((candidate) => candidate.serial !== item.serial);
-    item.holder = npc.id;
+    removeInventoryItemFromUnit(state.player, item.serial);
     item.locationType = "TRADE";
     item.containerId = null;
     item.x = npc.x;
     item.y = npc.y;
-    npc.tradeInventory.push(item);
+    addInventoryItemToUnit(npc, item, { autoEquip: false });
   }
-  npc.tradeInventory = npc.tradeInventory.filter((item) => item.serial !== requested.serial);
-  requested.holder = "P";
-  requested.locationType = "PLAYER";
+  removeInventoryItemFromUnit(npc, requested.serial);
+  requested.locationType = "INVENTORY";
   requested.containerId = null;
   requested.x = state.player.x;
   requested.y = state.player.y;
-  state.player.loot.push(requested);
+  addInventoryItemToUnit(state.player, requested);
 
   state.tradeSession = null;
   document.getElementById("tradeModal").classList.remove("open");
@@ -271,6 +262,8 @@ function renderTileOccupants() {
   const tile = state.inspectedTile || { x: state.player.x, y: state.player.y };
   const visible = isPlayerTileVisible(tile.x, tile.y);
   const isCurrentTile = tile.x === state.player.x && tile.y === state.player.y;
+  const terrain = visible ? getTileTrait(tile.x, tile.y) : "Shrouded";
+  const currentTerrain = getTileTrait(state.player.x, state.player.y);
   const occupants = visible
     ? [
         ...(state.player.alive && state.player.x === tile.x && state.player.y === tile.y ? [state.player] : []),
@@ -292,7 +285,7 @@ function renderTileOccupants() {
           : "";
         const name = isTrader
           ? `${unit.name} · NEUTRAL`
-          : `${unit.id === "P" ? "Player" : `${unit.id} · ${unit.faction}`}${unit.hp != null ? ` · ${Math.max(0, unit.hp)}/${unit.maxHp} HP` : ""}`;
+          : `${unit.id === "P" ? "Player" : `${unit.id} · ${unit.faction}`}`;
         const marker = unit.faction ? `<span class="faction-marker faction-${unit.faction}"></span>` : "👤";
         return `<li class="tile-unit-row"><button class="tile-row-select ${selected ? "selected" : ""}" onclick="selectTileObject('unit','${unit.id}')">${marker}${name}</button>${fightButton}${tradeButton}</li>`;
       }).join("")
@@ -329,6 +322,8 @@ function renderTileOccupants() {
   const activeEncounter = (state.standoffs || []).find((item) => item.participants.includes("P"));
   const signature = JSON.stringify({
     tile,
+    terrain,
+    currentTerrain,
     visible,
     isCurrentTile,
     occupants: occupants.map((unit) => [unit.id, unit.hp, unit.faction, unit.role]),
@@ -342,7 +337,7 @@ function renderTileOccupants() {
     encounter: activeEncounter && [activeEncounter.participants.join("|"), activeEncounter.ready, activeEncounter.aiDecision?.action]
   });
   if (panel.dataset.signature !== signature) {
-    panel.innerHTML = `<div class="occupants-heading"><b>👥 Tile (${tile.x}, ${tile.y})</b><span>${occupants.length} unit${occupants.length === 1 ? "" : "s"}</span></div><div class="tile-list-title">Units</div><ul>${names}</ul><div class="tile-list-title">Tile contents</div><ul>${objects}</ul><small>Tap a unit or object to reveal its action.</small>`;
+    panel.innerHTML = `<div class="occupants-heading"><b>👣 You are on ${currentTerrain} (${state.player.x}, ${state.player.y})</b><span>${occupants.length} unit${occupants.length === 1 ? "" : "s"}</span></div>${!isCurrentTile ? `<small>Selected tile: ${terrain} (${tile.x}, ${tile.y})</small>` : ""}<div class="tile-list-title">Units</div><ul>${names}</ul><div class="tile-list-title">Tile contents</div><ul>${objects}</ul><small>Tap a unit or object to reveal its action.</small>`;
     panel.dataset.signature = signature;
   }
   const countdown = panel.querySelector(".tile-standoff-countdown");
