@@ -682,9 +682,58 @@
     .trade-happiness-fill.negative { background: linear-gradient(90deg, #ef4444, #b91c1c); }
     .trade-happiness-fill.neutral { background: #64748b; }
     .trade-summary { color: #cbd5e1; font-size: .68rem; line-height: 1.4; }
+    .inventory-panel { margin-top: 5px; }
+    .inventory-slot-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .inventory-slot {
+      display: flex;
+      min-width: 0;
+      min-height: 48px;
+      flex-direction: column;
+      gap: 2px;
+      padding: 5px;
+      border: 1px solid rgba(148,163,184,.22);
+      border-radius: 6px;
+      background: rgba(15,23,42,.6);
+      font-size: .58rem;
+    }
+    .inventory-slot b { color: #94a3b8; font-size: .55rem; text-transform: uppercase; }
+    .inventory-slot span { overflow-wrap: anywhere; }
+    .inventory-slot-action { align-self: flex-start; min-height: 24px; padding: 2px 6px; font-size: .56rem; }
+    .inventory-items-title { margin: 6px 0 3px; color: var(--muted); font-size: .6rem; }
+    .inventory-item-list { display: flex; flex-direction: column; gap: 3px; max-height: 145px; overflow-y: auto; }
+    .inventory-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+      padding: 4px 6px;
+      border: 1px solid rgba(148,163,184,.15);
+      border-radius: 5px;
+      font-size: .62rem;
+    }
+    .inventory-item span { display: flex; min-width: 0; flex-direction: column; }
+    .inventory-item small, .inventory-empty { color: var(--muted); font-size: .56rem; }
+    .inventory-empty { padding: 4px 0; }
+    .ai-compact-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 7px;
+      padding: 5px 7px;
+      border: 1px solid rgba(148,163,184,.15);
+      border-radius: 6px;
+      font-size: .66rem;
+    }
+    .ai-compact-row small { color: var(--muted); font-size: .58rem; }
+    .trader-compact-row { border-color: rgba(234,179,8,.35); }
     @media (max-width: 560px) {
       .trade-columns { grid-template-columns: 1fr; }
       .trade-item-list { max-height: 155px; }
+      .inventory-slot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
     .battle-fighters {
@@ -867,7 +916,7 @@
           <div class="legend">
             <span><b style="color:var(--green);">■</b> Move (6-dir)</span>
             <span><b style="color:var(--red);">■</b> Attack/Clash</span>
-            <span><span>🌧️</span> Rain: ×2 action time, -3% DMG, -1 Vision</span>
+            <span><span>🌧️</span> Rain: ×2 action time, -3% DMG</span>
             <span>Cabinet/chest: search · Floor item: name visible</span>
           </div>
         </div>
@@ -896,8 +945,8 @@
             <div class="hp-bar"><div id="playerHpBar" class="hp-fill" style="width:100%;"></div></div>
             <div style="font-size:0.68rem; color:var(--muted);">Unlocked Battle Icons:</div>
             <div id="playerIconsList" class="pill-list"></div>
-            <div style="font-size:0.68rem; color:var(--muted); margin-top:8px;">Equipped Loot (Serials):</div>
-            <div id="playerLootList" class="pill-list"></div>
+            <div style="font-size:0.68rem; color:var(--muted); margin-top:8px;">Inventory & Equipment</div>
+            <div id="playerInventoryPanel" class="inventory-panel"></div>
           </div>
         </div>
 
@@ -914,7 +963,7 @@
         <div>
           <div class="panel-title" style="margin-bottom:8px;">
             <span>🏷️ World Loot Registry (Unique Serials)</span>
-            <span id="lootRemainingText" style="font-size:0.7rem; color:var(--gold);">0 / 0 Unfound</span>
+            <span id="lootRemainingText" style="font-size:0.7rem; color:var(--gold);">0 visible</span>
           </div>
           <div class="scroll-box">
             <table class="registry-table">
@@ -1058,6 +1107,7 @@
     </div>
   </div>
 
+  <script src="inventory.js"></script>
   <script src="ai_logic.js"></script>
   <script src="movement.js"></script>
   <script src="control.js"></script>
@@ -1076,51 +1126,57 @@
     };
 
     const ITEM_LIB = [
-      { serial: "WPN-SWD-001", name: "Basic Sword", iconType: "RED", tags: ["firstStrike"], atkBonus: 4, value: 10, cards: [
+      { serial: "WPN-SWD-001", name: "Basic Sword", iconType: "RED", category: "weapon", equipSlot: "hand", handedness: "1H", weight: 2, tags: ["weapon", "firstStrike"], atkBonus: 4, value: 10, cards: [
         { icon: "GREEN", name: "Sword Basic Attack", damageBonus: 0, tags: ["basicAttack"] },
         { icon: "RED", name: "Sword First Strike", damageBonus: 2, tags: ["firstStrike", "highDmg"] }
       ] },
-      { serial: "WPN-HMR-001", name: "Forge Hammer", iconType: "BLUE", tags: ["negateS"], atkBonus: 3, value: 12, cards: [
+      { serial: "WPN-HMR-001", name: "Forge Hammer", iconType: "BLUE", category: "weapon", equipSlot: "hand", handedness: "2H", weight: 4, tags: ["weapon", "negateS"], atkBonus: 3, value: 12, cards: [
         { icon: "GREEN", name: "Hammer Basic Attack", damageBonus: 0, tags: ["basicAttack"] },
         { icon: "BLUE", name: "Shield Breaker", damageBonus: 1, tags: ["negateS", "highDmg"] }
       ] },
-      { serial: "SHD-RFL-001", name: "Reflective Shield", iconType: "SHIELD", tags: ["reflect"], atkBonus: 0, value: 9, cards: [
+      { serial: "SHD-RFL-001", name: "Reflective Shield", iconType: "SHIELD", category: "shield", equipSlot: "hand", handedness: "1H", weight: 3, tags: ["shield", "reflect"], atkBonus: 0, value: 9, cards: [
         { icon: "GREEN", name: "Shield Bash", damageBonus: 0, tags: ["basicAttack"] },
         { icon: "SHIELD", name: "Reflect", damageBonus: 0, tags: ["reflect"] }
       ] },
-      { serial: "SHD-PLN-001", name: "Plain Shield", iconType: "SHIELD", tags: [], atkBonus: 0, value: 8, cards: [
+      { serial: "SHD-PLN-001", name: "Plain Shield", iconType: "SHIELD", category: "shield", equipSlot: "hand", handedness: "1H", weight: 3, tags: ["shield"], atkBonus: 0, value: 8, cards: [
         { icon: "GREEN", name: "Shield Bash", damageBonus: 0, tags: ["basicAttack"] },
         { icon: "SHIELD", name: "Block", damageBonus: 0, tags: [] }
       ] },
-      { serial: "WPN-RED-001", name: "Crimson Blade", iconType: "RED", tags: ["firstStrike"], atkBonus: 5, value: 12, cards: [
+      { serial: "WPN-RED-001", name: "Crimson Blade", iconType: "RED", category: "weapon", equipSlot: "hand", handedness: "1H", weight: 2, tags: ["weapon", "firstStrike"], atkBonus: 5, value: 12, cards: [
         { icon: "GREEN", name: "Crimson Basic Attack", damageBonus: 0, tags: ["basicAttack"] },
         { icon: "RED", name: "Crimson First Strike", damageBonus: 2, tags: ["firstStrike", "highDmg"] }
       ] },
-      { serial: "WPN-RED-002", name: "Viper Edge", iconType: "RED", tags: ["firstStrike"], atkBonus: 4, value: 10, cards: [
+      { serial: "WPN-RED-002", name: "Viper Edge", iconType: "RED", category: "weapon", equipSlot: "hand", handedness: "1H", weight: 2, tags: ["weapon", "firstStrike"], atkBonus: 4, value: 10, cards: [
         { icon: "GREEN", name: "Viper Basic Attack", damageBonus: 0, tags: ["basicAttack"] },
         { icon: "RED", name: "Viper First Strike", damageBonus: 1, tags: ["firstStrike", "highDmg"] }
       ] },
-      { serial: "MOD-BLU-001", name: "Phase Disrupter", iconType: "BLUE", tags: ["negateS"], atkBonus: 3, value: 11, cards: [
+      { serial: "MOD-BLU-001", name: "Phase Disrupter", iconType: "BLUE", category: "weapon", equipSlot: "hand", handedness: "2H", weight: 4, tags: ["weapon", "negateS"], atkBonus: 3, value: 11, cards: [
         { icon: "GREEN", name: "Disrupter Attack", damageBonus: 0, tags: ["basicAttack"] },
         { icon: "BLUE", name: "Shield Breaker", damageBonus: 1, tags: ["negateS", "highDmg"] }
       ] },
-      { serial: "MOD-BLU-002", name: "Null Capacitor", iconType: "BLUE", tags: ["negateS"], atkBonus: 2, value: 9, cards: [
+      { serial: "MOD-BLU-002", name: "Null Capacitor", iconType: "BLUE", category: "weapon", equipSlot: "hand", handedness: "1H", weight: 2, tags: ["weapon", "negateS"], atkBonus: 2, value: 9, cards: [
         { icon: "GREEN", name: "Capacitor Attack", damageBonus: 0, tags: ["basicAttack"] },
         { icon: "BLUE", name: "Null Strike", damageBonus: 0, tags: ["negateS"] }
       ] },
-      { serial: "SHD-GRN-001", name: "Scrap Buckler", iconType: "SHIELD", tags: ["reflect"], atkBonus: 0, value: 7, cards: [
+      { serial: "SHD-GRN-001", name: "Scrap Buckler", iconType: "SHIELD", category: "shield", equipSlot: "hand", handedness: "1H", weight: 2, tags: ["shield", "reflect"], atkBonus: 0, value: 7, cards: [
         { icon: "GREEN", name: "Buckler Bash", damageBonus: 0, tags: ["basicAttack"] },
         { icon: "SHIELD", name: "Reflect", damageBonus: 0, tags: ["reflect"] }
       ] },
-      { serial: "WPN-GRN-001", name: "Iron Knuckle", iconType: "GREEN", tags: [], atkBonus: 4, value: 8, cards: [
+      { serial: "WPN-GRN-001", name: "Iron Knuckle", iconType: "GREEN", category: "weapon", equipSlot: "hand", handedness: "1H", weight: 2, tags: ["weapon"], atkBonus: 4, value: 8, cards: [
         { icon: "GREEN", name: "Knuckle Strike", damageBonus: 2, tags: ["basicAttack", "highDmg"] }
       ] },
-      { serial: "SHD-002", name: "Alloy Guard", iconType: "SHIELD", tags: [], atkBonus: 0, value: 8, cards: [
+      { serial: "SHD-002", name: "Alloy Guard", iconType: "SHIELD", category: "shield", equipSlot: "hand", handedness: "1H", weight: 3, tags: ["shield"], atkBonus: 0, value: 8, cards: [
         { icon: "GREEN", name: "Guard Bash", damageBonus: 0, tags: ["basicAttack"] },
         { icon: "SHIELD", name: "Block", damageBonus: 0, tags: [] }
       ] },
-      { serial: "MAT-SCR-001", name: "Scrap Metal", iconType: "GREEN", tags: ["material", "scrap"], atkBonus: 0, value: 5, cards: [] },
-      { serial: "MAT-STN-001", name: "Stone", iconType: "GREEN", tags: ["material", "stone"], atkBonus: 0, value: 2, cards: [] }
+      { serial: "MAT-SCR-001", name: "Scrap Metal", iconType: "GREEN", category: "material", weight: 2, tags: ["material", "scrap"], atkBonus: 0, value: 5, cards: [] },
+      { serial: "MAT-STN-001", name: "Stone", iconType: "GREEN", category: "material", weight: 3, tags: ["material", "stone"], atkBonus: 0, value: 2, cards: [] },
+      { serial: "GEAR-HAT-001", name: "Canvas Cap", iconType: "GREEN", category: "equipment", equipSlot: "head", weight: 1, tags: ["equipment", "clothing", "head"], atkBonus: 0, value: 3, cards: [] },
+      { serial: "GEAR-SHR-001", name: "Work Shirt", iconType: "GREEN", category: "equipment", equipSlot: "shirt", weight: 2, tags: ["equipment", "clothing", "shirt"], atkBonus: 0, value: 4, cards: [] },
+      { serial: "GEAR-PNT-001", name: "Cargo Pants", iconType: "GREEN", category: "equipment", equipSlot: "pants", weight: 2, tags: ["equipment", "clothing", "pants"], atkBonus: 0, value: 5, cards: [] },
+      { serial: "GEAR-SHO-001", name: "Worn Boots", iconType: "GREEN", category: "equipment", equipSlot: "shoes", weight: 2, tags: ["equipment", "clothing", "shoes"], atkBonus: 0, value: 4, cards: [] },
+      { serial: "GEAR-GLV-001", name: "Work Gloves", iconType: "GREEN", category: "equipment", equipSlot: "gloves", weight: 1, tags: ["equipment", "clothing", "gloves"], atkBonus: 0, value: 3, cards: [] },
+      { serial: "GEAR-BAG-001", name: "Canvas Backpack", iconType: "GREEN", category: "equipment", equipSlot: "backpack", weight: 3, tags: ["equipment", "backpack"], atkBonus: 0, value: 6, cards: [] }
     ];
 
     // =========================================================================
@@ -1201,6 +1257,7 @@
       rng: null,
       player: null,
       ais: [],
+      knownAISightings: new Set(),
       npcs: [],
       tradeSession: null,
       aiBattles: [],
@@ -1217,6 +1274,7 @@
       scoutedTiles: new Set(),
       scoutMode: false,
       campfire: { x: 4, y: 4 },
+      tileTraits: {},
       lootRegistry: [], // Item ownership, floor/container location, and tile coordinates.
       fogEnabled: true,
       explored: new Set(), // "x,y" strings seen by Player
@@ -1274,6 +1332,7 @@
       state.containers = [];
       state.npcs = [];
       state.tradeSession = null;
+      state.tileTraits = {};
       state.paused = false;
       state.cancelConfirmWasPaused = false;
       state.cancelConfirmationOpen = false;
@@ -1305,13 +1364,19 @@
         restTurns: 0,
         action: null
       };
+      initializeUnitInventory(state.player);
 
       state.ais = [
-        { id: "AI-1", name: "AI-1", faction: "EMBER", profile: { aggression: 0.82, weaponConfidence: 0.78, visionRadius: 2 }, moveCost: 220, x: 7, y: 1, hp: 60, maxHp: 60, baseAtk: 18, loot: [], alive: true, restTurns: 0, knownEnemies: {} },
-        { id: "AI-2", name: "AI-2", faction: "EMBER", profile: { aggression: 0.58, weaponConfidence: 0.52, visionRadius: 2 }, moveCost: 256, x: 7, y: 5, hp: 60, maxHp: 60, baseAtk: 18, loot: [], alive: true, restTurns: 0, knownEnemies: {} },
-        { id: "AI-3", name: "AI-3", faction: "TIDE", profile: { aggression: 0.72, weaponConfidence: 0.68, visionRadius: 2 }, moveCost: 190, x: 1, y: 7, hp: 60, maxHp: 60, baseAtk: 18, loot: [], alive: true, restTurns: 0, knownEnemies: {} }
+        { id: "AI-1", name: "AI-1", faction: "EMBER", profile: { aggression: 0.82, weaponConfidence: 0.78, visionRadius: 1, tradeTraits: ["highDmg", "firstStrike"] }, moveCost: 220, x: 7, y: 1, hp: 60, maxHp: 60, baseAtk: 18, loot: [], alive: true, restTurns: 0, knownEnemies: {} },
+        { id: "AI-2", name: "AI-2", faction: "EMBER", profile: { aggression: 0.58, weaponConfidence: 0.52, visionRadius: 1, tradeTraits: ["highDmg", "negateS"] }, moveCost: 256, x: 7, y: 5, hp: 60, maxHp: 60, baseAtk: 18, loot: [], alive: true, restTurns: 0, knownEnemies: {} },
+        { id: "AI-3", name: "AI-3", faction: "TIDE", profile: { aggression: 0.72, weaponConfidence: 0.68, visionRadius: 1, tradeTraits: ["highDmg", "reflect"] }, moveCost: 190, x: 1, y: 7, hp: 60, maxHp: 60, baseAtk: 18, loot: [], alive: true, restTurns: 0, knownEnemies: {} }
       ];
-      for (const ai of state.ais) ai.exploredTiles = new Set([`${ai.x},${ai.y}`, `${state.campfire.x},${state.campfire.y}`]);
+      state.knownAISightings = new Set();
+      for (const ai of state.ais) {
+        initializeUnitInventory(ai);
+        ai.exploredTiles = new Set([`${ai.x},${ai.y}`]);
+        ai.scoutedTiles = new Set([`${ai.x},${ai.y}`]);
+      }
 
       // Build unique occupied keys so loot spawns on distinct tiles
       const occupied = new Set([
@@ -1337,6 +1402,12 @@
         const tmp = freeTiles[i];
         freeTiles[i] = freeTiles[j];
         freeTiles[j] = tmp;
+      }
+
+      for (let y = 0; y < GRID_ROWS; y++) {
+        for (let x = 0; x < GRID_COLS; x++) {
+          state.tileTraits[`${x},${y}`] = TILE_TRAITS[Math.floor(state.rng() * TILE_TRAITS.length)];
+        }
       }
 
       // Keep some items on the floor and group the rest into searchable containers.
@@ -1371,6 +1442,10 @@
           iconType: item.iconType,
           cards: item.cards.map((card) => ({ ...card, tags: [...card.tags] })),
           tags: [...item.tags],
+          category: item.category,
+          equipSlot: item.equipSlot,
+          handedness: item.handedness,
+          weight: item.weight,
           atkBonus: item.atkBonus,
           value: item.value,
           condition: item.cards.length ? [45, 75, 90][Math.floor(state.rng() * 3)] : 100,
@@ -1403,11 +1478,17 @@
         name: "Mira · Neutral Trader",
         faction: "NEUTRAL",
         role: "trader",
+        profile: { visionRadius: 1 },
         x: traderTile.x,
         y: traderTile.y,
         alive: true,
-        tradeInventory: []
+        loot: [],
+        exploredTiles: new Set([`${traderTile.x},${traderTile.y}`]),
+        scoutedTiles: new Set([`${traderTile.x},${traderTile.y}`]),
+        tradingWith: null
       };
+      initializeUnitInventory(trader);
+      trader.tradeInventory = trader.loot;
       const traderStock = [
         ["WPN-SWD-001", 75],
         ["WPN-HMR-001", 45],
@@ -1427,7 +1508,7 @@
           x: trader.x,
           y: trader.y
         };
-        trader.tradeInventory.push(item);
+        addInventoryItemToUnit(trader, item);
         state.lootRegistry.push(item);
       }
       state.npcs.push(trader);
@@ -1437,9 +1518,9 @@
       updateFogOfWar();
       state.scoutedTiles.add(`${state.player.x},${state.player.y}`);
 
-      logWorld(`World generated with seed <b>${seedStr}</b>. ${state.lootRegistry.length} unique serial items spawned, including trader stock.`, "turn");
+      logWorld(`World generated with seed <b>${seedStr}</b>. Unique item serials are assigned; loot stays hidden until it is visible or searched.`, "turn");
       logWorld("🧑‍💼 A neutral trader is somewhere in the world. Explore to find her, then select her to trade.", "effect");
-      logWorld(`🌧️ <b>Weather Alert:</b> 5-tile Rain Front drifting <b>${state.weather.dir === 1 ? "EAST" : "WEST"}</b> (actions progress at 0.5×, -3% DMG, -1 Vision inside).`, "effect");
+      logWorld(`🌧️ <b>Weather Alert:</b> 5-tile Rain Front drifting <b>${state.weather.dir === 1 ? "EAST" : "WEST"}</b> (actions progress at 0.5×, -3% DMG).`, "effect");
       logWorld(`🔥 Campfire node is at (${state.campfire.x},${state.campfire.y}); AI factions know this coordinate for patrol and rest.`, "effect");
       logWorld(`Turn 1: Player muna gagalaw. Scout nearby tiles, then move or search containers and floor loot.`);
       renderAll();
@@ -1485,18 +1566,11 @@
     }
 
     function getPlayerVisionRadius() {
-      return 0;
+      return 1;
     }
 
     function updateFogOfWar() {
-      const radius = getPlayerVisionRadius();
-      for (let y = 0; y < GRID_ROWS; y++) {
-        for (let x = 0; x < GRID_COLS; x++) {
-          if (gridDistance(state.player.x, state.player.y, x, y) <= radius) {
-            state.explored.add(`${x},${y}`);
-          }
-        }
-      }
+      if (state.player) state.explored.add(`${state.player.x},${state.player.y}`);
     }
 
     function toggleFogOfWar() {
@@ -1510,7 +1584,7 @@
     // Cards stay separate by equipment instance, so repeated icons remain distinct choices.
     function getUnitCards(unit) {
       const cards = [{ id: "BASE-GREEN", parentName: "Unarmed", name: "Basic Attack", icon: "GREEN", damage: unit.baseAtk, tags: ["basicAttack"] }];
-      unit.loot.forEach((item) => {
+      getEquippedCombatItems(unit).forEach((item) => {
         (item.cards || [{ icon: item.iconType, name: item.name, damageBonus: 0, tags: item.tags || [] }]).forEach((spec, index) => {
           cards.push({
             id: `${item.serial}-${index}`,
@@ -1538,7 +1612,7 @@
     }
 
     function getUnitAtk(unit) {
-      const bonus = unit.loot.reduce((sum, item) => sum + (item.atkBonus || 0), 0);
+      const bonus = getEquippedCombatItems(unit).reduce((sum, item) => sum + (item.atkBonus || 0), 0);
       return unit.baseAtk + bonus;
     }
 
@@ -1554,10 +1628,10 @@
       const floorItems = state.lootRegistry
         .filter((item) => item.holder === "GROUND" && item.locationType === "FLOOR" && item.x === x && item.y === y)
         .map((item) => ({ kind: "floor", id: item.serial, name: item.name, item }));
-      const viewer = viewerId === "P" ? state.player : state.ais.find((ai) => ai.id === viewerId);
+      const viewer = viewerId === "P" ? state.player : state.ais.find((ai) => ai.id === viewerId) || state.npcs.find((npc) => npc.id === viewerId);
       const canSeeTile = viewerId === "P"
         ? isPlayerTileVisible(x, y)
-        : !!viewer && (!state.fogEnabled || gridDistance(viewer.x, viewer.y, x, y) <= getAIVisionRadius(viewer));
+        : !!viewer && isAITileVisible(viewer, x, y);
       const containers = getContainersAt(x, y).map((container) => {
         const knowsContents = container.opened && ((container.revealedTo || []).includes(viewerId) || canSeeTile);
         const contents = knowsContents
@@ -1585,35 +1659,53 @@
           const contents = (container.itemSerials || [])
             .map((serial) => state.lootRegistry.find((candidate) => candidate.serial === serial && candidate.holder === "GROUND"))
             .filter(Boolean);
-          const contentsText = unit.id === "P" || isPlayerTileVisible(unit.x, unit.y)
-            ? contents.map((candidate) => candidate.name).join(", ") || "empty"
-            : contents.length ? `${contents.length} item(s)` : "empty";
-          logWorld(`🗄️ ${unit.name || unit.id} searched ${container.name}. Contents revealed: <b>${contentsText}</b>. Select which item to take.`, contents.length ? "loot" : "effect");
+          const playerCanSee = unit.id === "P" || isPlayerTileVisible(unit.x, unit.y);
+          if (!playerCanSee) {
+            logWorld(`🗄️ ${unit.name || unit.id} searched a container beyond your sight.`, "effect");
+          } else {
+            const contentsText = contents.map((candidate) => candidate.name).join(", ") || "empty";
+            logWorld(`🗄️ ${unit.name || unit.id} searched ${container.name}. Contents revealed: <b>${contentsText}</b>. Select which item to take.`, contents.length ? "loot" : "effect");
+          }
           return false;
         }
       } else if (action.targetKind === "containerItem") {
         const container = state.containers.find((candidate) => candidate.id === action.containerId && candidate.x === unit.x && candidate.y === unit.y && candidate.opened);
         const canSeeContents = unit.id === "P"
           ? isPlayerTileVisible(unit.x, unit.y)
-          : !state.fogEnabled || gridDistance(unit.x, unit.y, container?.x, container?.y) <= getAIVisionRadius(unit);
+          : !!container && isAITileVisible(unit, container.x, container.y);
         const canTake = container && ((container.revealedTo || []).includes(unit.id) || canSeeContents);
         if (canTake) item = state.lootRegistry.find((candidate) => candidate.serial === action.targetId && candidate.containerId === container.id && candidate.holder === "GROUND");
       }
       if (!item) {
-        logWorld(`🔍 ${unit.name || unit.id} searched, but there was no loot left at (${unit.x},${unit.y}).`);
+        logWorld(unit.id === "P" || isPlayerTileVisible(unit.x, unit.y)
+          ? `🔍 ${unit.name || unit.id} searched, but there was no loot left at (${unit.x},${unit.y}).`
+          : "🔍 An AI searched beyond your sight and found nothing.");
         return false;
       }
-      item.holder = unit.id;
-      unit.loot.push(item);
+      if (!addInventoryItemToUnit(unit, item)) {
+        logWorld(unit.id === "P" || isPlayerTileVisible(unit.x, unit.y)
+          ? `🔍 ${unit.name || unit.id} could not add ${item.name} to inventory.`
+          : "🔍 An AI could not carry a found item beyond your sight.");
+        return false;
+      }
       if (unit.id === "P") state.selectedTileObject = null;
       const itemText = unit.id === "P" || isPlayerTileVisible(unit.x, unit.y) ? `<b>${item.name}</b> (${item.serial})` : "an unidentified item";
       const sourceText = action.targetKind === "containerItem" ? "took from a container" : "scavenged from the floor";
-      logWorld(`🔍 ${unit.name || unit.id} ${sourceText} and found ${itemText}.`, "loot");
+      logWorld(unit.id === "P" || isPlayerTileVisible(unit.x, unit.y)
+        ? `🔍 ${unit.name || unit.id} ${sourceText} and found ${itemText}.`
+        : "🔍 An AI found an unidentified item beyond your sight.", "loot");
       return true;
     }
 
     function isPlayerTileVisible(x, y) {
-      return !state.fogEnabled || (x === state.player.x && y === state.player.y) || state.scoutedTiles.has(`${x},${y}`);
+      if (!state.fogEnabled || (x === state.player.x && y === state.player.y)) return true;
+      return gridDistance(state.player.x, state.player.y, x, y) <= getPlayerVisionRadius() && state.scoutedTiles.has(`${x},${y}`);
+    }
+
+    const TILE_TRAITS = ["Forest", "Old House", "Factory", "Ruin", "Warehouse", "Road", "Rocky Ground", "Open Field"];
+
+    function getTileTrait(x, y) {
+      return state.tileTraits?.[`${x},${y}`] || "Unknown Ground";
     }
 
     function getAliveAIAt(x, y) {
@@ -1684,7 +1776,7 @@
           if (inspected.x === x && inspected.y === y) tile.classList.add("tile-inspected");
 
           const dist = gridDistance(state.player.x, state.player.y, x, y);
-          const isVisible = !state.fogEnabled || (x === state.player.x && y === state.player.y) || state.scoutedTiles.has(`${x},${y}`);
+          const isVisible = isPlayerTileVisible(x, y);
           const isExplored = !state.fogEnabled || state.explored.has(`${x},${y}`);
           tile.setAttribute("role", "button");
           tile.setAttribute("aria-label", `Inspect tile ${x}, ${y}`);
@@ -1716,14 +1808,14 @@
           if (state.campfire.x === x && state.campfire.y === y) inner += `<span class="campfire-marker" title="Known Campfire Node">🔥</span>`;
           if (lootHere && isVisible) inner += `<span class="floor-item-label">${lootHere.name}</span>`;
           if (inRain && isExplored) {
-            inner += `<span class="rain-badge" title="Rain: ×2 action time, -3% DMG, -1 Vision">🌧️</span>`;
+            inner += `<span class="rain-badge" title="Rain: ×2 action time, -3% DMG">🌧️</span>`;
           }
 
           if (isPlayer) {
             inner += `<div class="unit-chip unit-player">P</div><span class="tile-sub">${state.player.hp}HP</span>`;
           }
           if (aiHere && isVisible) {
-            inner += `<div class="unit-chip unit-ai" title="${aiHere.faction} faction">${aiHere.id.replace("AI-", "A")}</div><span class="tile-sub"><span class="faction-marker faction-${aiHere.faction}" title="${aiHere.faction} faction"></span>${aiHere.hp}HP</span>`;
+            inner += `<div class="unit-chip unit-ai" title="${aiHere.faction} faction">${aiHere.id.replace("AI-", "A")}</div><span class="tile-sub"><span class="faction-marker faction-${aiHere.faction}" title="${aiHere.faction} faction"></span>${aiHere.faction}</span>`;
           }
           if (npcHere && isVisible) inner += `<div class="unit-chip unit-neutral" title="Neutral trader">N</div><span class="tile-sub"><span class="faction-marker faction-NEUTRAL"></span>Trader</span>`;
 
@@ -1746,83 +1838,59 @@
         .map((id) => `<span class="pill pill-${id}">${ICON_LIB[id].icon} ${id}</span>`)
         .join("");
 
-      const lootEl = document.getElementById("playerLootList");
-      if (p.loot.length === 0) {
-        lootEl.innerHTML = `<span style="font-size:0.66rem; color:#64748b;">Wala pang loot.</span>`;
-      } else {
-        lootEl.innerHTML = p.loot
-          .map((item) => `<span class="pill pill-${item.iconType}" title="${item.name}">${item.serial} (+${item.atkBonus}ATK)${item.tags && item.tags.length ? ` · ${item.tags.join(",")}` : ""}</span>`)
-          .join("");
-      }
+      renderUnitInventory(p, "playerInventoryPanel");
     }
 
     function renderAIList() {
-      const alive = state.ais.filter((a) => a.alive);
       const traders = (state.npcs || []).filter((npc) => npc.alive);
-      document.getElementById("aiAliveCount").textContent = `${alive.length} AI · ${traders.length} neutral`;
+      document.getElementById("aiAliveCount").textContent = `${state.ais.length} AI · ${traders.length} neutral`;
 
       const container = document.getElementById("aiList");
-      container.innerHTML = state.ais
-        .map((ai) => {
-          const pct = Math.max(0, (ai.hp / ai.maxHp) * 100);
-          const icons = getUnlockedIcons(ai);
-          const rainSlowed = ai.action && isActionSlowedByRain(ai, ai.action);
-          return `
-            <div class="stat-box" style="opacity:${ai.alive ? 1 : 0.45};">
-              <div class="hp-row">
-                <span>${ai.alive ? `<span class="faction-marker faction-${ai.faction}" title="${ai.faction} faction"></span>` : ""}${ai.id} · ${ai.faction} ${ai.alive ? `@ (${ai.x},${ai.y})` : "(DEFEATED)"}</span>
-                <span>${Math.max(0, ai.hp)}/${ai.maxHp} HP | ATK ${getUnitAtk(ai)} | ${ai.action ? `${ai.action.type} · ${ai.action.remaining} pts${rainSlowed ? " · rain ×0.5" : ""}` : "ready"}</span>
-              </div>
-              <div class="hp-bar"><div class="hp-fill ai" style="width:${pct}%;"></div></div>
-              <div class="pill-list">
-                ${icons.map((id) => `<span class="pill pill-${id}">${ICON_LIB[id].icon} ${id}</span>`).join("")}
-                ${ai.alive ? `<span class="pill" title="AI behavior profile">⚔️ ${(ai.profile.aggression * 100).toFixed(0)}% aggro · 🧰 ${(ai.profile.weaponConfidence * 100).toFixed(0)}% confidence</span>` : ""}
-                ${ai.loot.map((l) => `<span class="pill" style="border-color:var(--gold); color:#fde68a;" title="${l.name}">${l.serial}${l.tags && l.tags.length ? ` · ${l.tags.join(",")}` : ""}</span>`).join("")}
-              </div>
-            </div>
-          `;
-        })
-        .join("") + traders.map((npc) => {
+      const aiRows = state.ais.map((ai) => {
+        const seen = isPlayerTileVisible(ai.x, ai.y);
+        if (seen) state.knownAISightings.add(ai.id);
+        const known = state.knownAISightings.has(ai.id);
+        const status = ai.alive
+          ? seen ? `(${ai.x},${ai.y})` : "location unknown"
+          : known ? "defeated" : "status unknown";
+        return `<div class="ai-compact-row" style="opacity:${ai.alive ? 1 : .5};"><span>${ai.alive ? `<span class="faction-marker faction-${ai.faction}"></span>` : ""}${ai.id} · ${ai.faction}</span><small>${status}</small></div>`;
+      }).join("");
+      container.innerHTML = aiRows + traders.map((npc) => {
           const seen = isPlayerTileVisible(npc.x, npc.y);
           return `
-            <div class="stat-box" style="border-color:rgba(234,179,8,.45);">
-              <div class="hp-row"><span><span class="faction-marker faction-NEUTRAL"></span>${npc.name}</span><span>${seen ? `@ (${npc.x},${npc.y})` : "location unknown"} · ${npc.tradeInventory.length} stock</span></div>
-              <div style="font-size:.65rem; color:var(--muted);">Neutral trader · select on same tile to barter</div>
-            </div>
+            <div class="ai-compact-row trader-compact-row"><span><span class="faction-marker faction-NEUTRAL"></span>${npc.name}</span><small>${seen ? `(${npc.x},${npc.y})` : "location unknown"}</small></div>
           `;
         }).join("");
     }
 
     function renderRegistry() {
-      const groundCount = state.lootRegistry.filter((i) => i.holder === "GROUND").length;
-      document.getElementById("lootRemainingText").textContent = `${groundCount} / ${state.lootRegistry.length} Unfound`;
+      const visibleLootCount = state.lootRegistry.filter((item) => {
+        if (item.holder !== "GROUND") return false;
+        if (item.locationType === "FLOOR") return isPlayerTileVisible(item.x, item.y);
+        const container = state.containers.find((candidate) => candidate.id === item.containerId);
+        return !!container && container.opened && isPlayerTileVisible(container.x, container.y);
+      }).length;
+      document.getElementById("lootRemainingText").textContent = `${visibleLootCount} visible`;
 
       const tbody = document.getElementById("registryBody");
-      tbody.innerHTML = state.lootRegistry
+      const knownItems = state.lootRegistry.filter((item) => {
+        if (item.holder === "P") return true;
+        if (item.holder !== "GROUND") return false;
+        if (item.locationType === "FLOOR") return isPlayerTileVisible(item.x, item.y);
+        const container = state.containers.find((candidate) => candidate.id === item.containerId);
+        return !!container && container.opened && isPlayerTileVisible(container.x, container.y);
+      });
+      tbody.innerHTML = knownItems
         .map((item) => {
           let cls = "holder-ground";
           let holderLabel = "UNFOUND";
           const floorVisible = item.locationType === "FLOOR" && isPlayerTileVisible(item.x, item.y);
           const knownContainer = item.locationType === "CONTAINER" && state.containers.find((container) => container.id === item.containerId);
-          const itemTrader = state.npcs.find((npc) => npc.id === item.holder);
-          const traderVisible = !!itemTrader && isPlayerTileVisible(itemTrader.x, itemTrader.y);
-          const containerContentsKnown = !!knownContainer && knownContainer.opened && (
-            (knownContainer.revealedTo || []).includes("P") || isPlayerTileVisible(knownContainer.x, knownContainer.y)
-          );
-          const hiddenTraderItem = !!itemTrader && !traderVisible;
-          const hideGroundItem = item.holder === "GROUND" && !floorVisible && !containerContentsKnown;
-          const hideItemDetails = hideGroundItem || hiddenTraderItem;
-          const iconLabel = hideItemDetails ? "❔" : item.holder === "GROUND" ? "—" : ICON_LIB[item.iconType].icon;
-          const itemLabel = hideItemDetails ? "Unknown item" : item.name;
+          const containerContentsKnown = !!knownContainer && knownContainer.opened && isPlayerTileVisible(knownContainer.x, knownContainer.y);
+          const iconLabel = item.holder === "GROUND" ? "—" : ICON_LIB[item.iconType].icon;
           if (item.holder === "P") {
             cls = "holder-player";
             holderLabel = "PLAYER (P)";
-          } else if (state.npcs.some((npc) => npc.id === item.holder)) {
-            cls = "holder-trader";
-            holderLabel = traderVisible ? `TRADER (${item.holder})` : "UNKNOWN";
-          } else if (item.holder !== "GROUND") {
-            cls = "holder-ai";
-            holderLabel = item.holder;
           } else if (floorVisible) {
             holderLabel = `FLOOR (${item.x},${item.y})`;
           } else if (containerContentsKnown) {
@@ -1830,14 +1898,14 @@
           }
           return `
             <tr>
-              <td>${hideItemDetails ? "???" : item.serial}</td>
+              <td>${item.serial}</td>
               <td>${iconLabel}</td>
-              <td>${itemLabel}</td>
+              <td>${item.name}</td>
               <td class="${cls}">${holderLabel}</td>
             </tr>
           `;
         })
-        .join("");
+        .join("") || `<tr><td colspan="4">No visible items in the registry.</td></tr>`;
     }
 
     // =========================================================================
@@ -2048,8 +2116,10 @@
         const loser = winner === state.player ? b.enemy : winner === b.enemy ? state.player : null;
         if (winner && loser && loser.loot.length) {
           const transferred = loser.loot.map((item) => item.serial).join(", ");
-          loser.loot.forEach((item) => { item.holder = winner.id; winner.loot.push(item); });
-          loser.loot = [];
+          for (const item of [...loser.loot]) {
+            removeInventoryItemFromUnit(loser, item.serial);
+            addInventoryItemToUnit(winner, item);
+          }
           logBattle(`🎁 ${winner.name} claimed ${transferred}.`, "loot");
         }
 
