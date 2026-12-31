@@ -41,11 +41,12 @@ function renderMovementControls() {
     }
     const known = state.explored.has(`${target.x},${target.y}`);
     const action = known ? "MOVE" : "SCOUT";
-    button.disabled = isNearLockedAIBattle(target.x, target.y) || state.inBattle || state.gameOver || state.paused || hasActiveStandoff("P") || !!state.player.action;
-    button.className = `control-dir ${known ? "dir-move" : "dir-scout"}`;
-    button.textContent = known ? "•" : "🔍";
-    button.setAttribute("aria-label", `${action} ${direction} at ${target.x},${target.y}`);
-    button.title = `${action} ${direction} (${target.x},${target.y})`;
+    const radiationBlocked = (known || !state.fogEnabled) && !canUnitEnterTile(state.player, target.x, target.y);
+    button.disabled = radiationBlocked || isNearLockedAIBattle(target.x, target.y) || state.inBattle || state.gameOver || state.paused || hasActiveStandoff("P") || !!state.player.action;
+    button.className = `control-dir ${radiationBlocked ? "dir-blocked" : known ? "dir-move" : "dir-scout"}`;
+    button.textContent = radiationBlocked ? "☢" : known ? "•" : "🔍";
+    button.setAttribute("aria-label", `${radiationBlocked ? "BLOCKED BY RADIATION" : action} ${direction} at ${target.x},${target.y}`);
+    button.title = radiationBlocked ? "Radiation zone: equip an anti-radiation mask to enter" : `${action} ${direction} (${target.x},${target.y})`;
   });
 }
 
@@ -56,11 +57,15 @@ function performDirection(direction, button, event) {
   const y = event?.clientY;
   const inside = !!(rect && Number.isFinite(x) && Number.isFinite(y) && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
   console.info("[movement-hitbox]", { direction, target, pointer: { x, y }, rect, inside });
-  logWorld(`🕵️ HITBOX ${direction}: ${inside ? "inside" : "outside"} · (${target ? `${target.x},${target.y}` : "EDGE"})`, inside ? "effect" : "battle");
   if (state.inBattle || state.gameOver || state.paused || hasActiveStandoff("P") || state.player.action || !target || isNearLockedAIBattle(target.x, target.y)) return;
+  if ((!state.fogEnabled || state.explored.has(`${target.x},${target.y}`)) && !canUnitEnterTile(state.player, target.x, target.y)) {
+    logPlayer("☢ Radiation blocks the way. Equip an anti-radiation mask to enter.", "effect");
+    renderAll();
+    return;
+  }
   const known = state.explored.has(`${target.x},${target.y}`);
   state.player.action = { type: known ? "move" : "scout", x: target.x, y: target.y, remaining: known ? MOVE_COST : SCOUT_COST };
-  logWorld(`${known ? "🚶 Moving" : "🔭 Scouting"} ${direction} (${target.x},${target.y}) — ${state.player.action.remaining} points required.`);
+  logPlayer(`${known ? "🚶 Moving" : "🔭 Scouting"} ${direction} (${target.x},${target.y}) — ${state.player.action.remaining} points required.`);
   renderAll();
 }
 
@@ -82,9 +87,15 @@ function startPlayerSearch(kind, targetId) {
       ? state.containers.find((container) => container.id === targetId)?.name
       : state.lootRegistry.find((item) => item.serial === targetId)?.name;
   const containerId = kind === "containerItem" ? state.lootRegistry.find((item) => item.serial === targetId)?.containerId : null;
-  state.player.action = { type: "scavenge", targetKind: kind, targetId, targetName, containerId, remaining: SCAVENGE_COST };
+  const action = { type: "scavenge", targetKind: kind, targetId, targetName, containerId, remaining: SCAVENGE_COST };
+  if (!reserveScavengeTarget(state.player, action, { priority: true })) {
+    logPlayer("That item is no longer available to take.", "effect");
+    renderAll();
+    return;
+  }
+  state.player.action = action;
   const actionLabel = kind === "container" ? "Searching" : kind === "containerItem" ? "Taking" : "Scavenging";
-  logWorld(`${actionLabel} ${targetName || "tile item"} — ${SCAVENGE_COST} points required.`);
+  logPlayer(`${actionLabel} ${targetName || "tile item"} — ${SCAVENGE_COST} points required.`);
   renderAll();
 }
 
@@ -150,7 +161,7 @@ function openTradeWithNpc(npcId) {
   state.tradeSession = { npcId, offeredSerials: [], requestedSerial: null, wasPaused: state.paused };
   state.paused = true;
   document.getElementById("tradeModal").classList.add("open");
-  logWorld(`🧑‍💼 Trade opened with ${npc.name}. The world is paused.`, "effect");
+  logPlayer(`🧑‍💼 Trade opened with ${npc.name}. The world is paused.`, "effect");
   renderTradeModal();
   renderAll();
 }
@@ -178,7 +189,7 @@ function closeTradeUI() {
   state.tradeSession = null;
   document.getElementById("tradeModal").classList.remove("open");
   state.paused = session.wasPaused;
-  logWorld("Trade canceled. The world resumed.", "effect");
+  logPlayer("Trade canceled. The world resumed.", "effect");
   renderAll();
 }
 
@@ -207,14 +218,14 @@ function acceptTrade() {
   document.getElementById("tradeModal").classList.remove("open");
   state.paused = session.wasPaused;
   state.selectedTileObject = null;
-  logWorld(`🤝 Trade accepted with ${npc.name}: received <b>${requested.name}</b>; offered ${offered.map((item) => item.name).join(", ")}. Cost: 15 world points.`, "loot");
+  logPlayer(`🤝 Trade accepted with ${npc.name}: received <b>${requested.name}</b>; offered ${offered.map((item) => item.name).join(", ")}. Cost: 15 world points.`, "loot");
   advanceWorldPoints(15);
 }
 
 function playerWait() {
   if (state.inBattle || state.gameOver || state.paused || hasActiveStandoff("P") || state.player.action) return;
   state.player.action = { type: "wait", remaining: WAIT_COST };
-  logWorld(`⏸️ Holding position — ${WAIT_COST} points required.`);
+  logPlayer(`⏸️ Holding position — ${WAIT_COST} points required.`);
   renderAll();
 }
 
@@ -232,8 +243,9 @@ function resolveCancelPlayerAction(confirmed) {
   if (confirmed && action) {
     const costs = { move: MOVE_COST, scout: SCOUT_COST, scavenge: SCAVENGE_COST, wait: WAIT_COST };
     const spent = Math.max(0, (costs[action.type] || action.remaining) - action.remaining);
+    releaseScavengeTarget(state.player, action);
     state.player.action = null;
-    logWorld(`❌ Canceled ${action.type}. The ${spent} points already spent are not refunded.`, "effect");
+    logPlayer(`❌ Canceled ${action.type}. The ${spent} points already spent are not refunded.`, "effect");
   }
   state.cancelConfirmationOpen = false;
   state.paused = state.cancelConfirmWasPaused;
@@ -248,7 +260,7 @@ function inspectTile(x, y) {
   const board = document.getElementById("gridBoard");
   const index = y * GRID_COLS + x;
   const tile = board.children[Math.floor(index / GRID_COLS)]?.children[index % GRID_COLS];
-  tile?.classList.add("tile-inspected");
+  if (x !== state.player.x || y !== state.player.y) tile?.classList.add("tile-inspected");
 }
 
 function selectTileObject(kind, id) {
@@ -264,6 +276,8 @@ function renderTileOccupants() {
   const isCurrentTile = tile.x === state.player.x && tile.y === state.player.y;
   const terrain = visible ? getTileTrait(tile.x, tile.y) : "Shrouded";
   const currentTerrain = getTileTrait(state.player.x, state.player.y);
+  const region = visible ? getRegionAt(tile.x, tile.y) : null;
+  const currentRegion = getRegionAt(state.player.x, state.player.y);
   const occupants = visible
     ? [
         ...(state.player.alive && state.player.x === tile.x && state.player.y === tile.y ? [state.player] : []),
@@ -278,7 +292,7 @@ function renderTileOccupants() {
         const selected = state.selectedTileObject?.kind === "unit" && state.selectedTileObject.id === unit.id;
         const actionDisabled = state.paused || state.gameOver || state.inBattle || !!state.player.action;
         const fightButton = selected && !isTrader && isCurrentTile && encounter?.ready
-          ? `<button class="tile-row-action" onclick="choosePlayerEncounter('fight')" ${state.paused ? "disabled" : ""}>Fight</button>`
+          ? `<button class="tile-row-action" onclick="choosePlayerEncounter('fight')" ${state.paused && !encounter.awaitingPlayerDecision ? "disabled" : ""}>Fight</button>`
           : selected && encounter && !encounter.ready ? `<small class="tile-standoff-countdown"></small>` : "";
         const tradeButton = selected && isTrader && isCurrentTile
           ? `<button class="tile-row-action" onclick="openTradeWithNpc('${unit.id}')" ${actionDisabled || hasActiveStandoff("P") ? "disabled" : ""}>Trade</button>`
@@ -324,6 +338,8 @@ function renderTileOccupants() {
     tile,
     terrain,
     currentTerrain,
+    region: region && [region.name, region.biome],
+    currentRegion: currentRegion && [currentRegion.name, currentRegion.biome],
     visible,
     isCurrentTile,
     occupants: occupants.map((unit) => [unit.id, unit.hp, unit.faction, unit.role]),
@@ -337,7 +353,7 @@ function renderTileOccupants() {
     encounter: activeEncounter && [activeEncounter.participants.join("|"), activeEncounter.ready, activeEncounter.aiDecision?.action]
   });
   if (panel.dataset.signature !== signature) {
-    panel.innerHTML = `<div class="occupants-heading"><b>👣 You are on ${currentTerrain} (${state.player.x}, ${state.player.y})</b><span>${occupants.length} unit${occupants.length === 1 ? "" : "s"}</span></div>${!isCurrentTile ? `<small>Selected tile: ${terrain} (${tile.x}, ${tile.y})</small>` : ""}<div class="tile-list-title">Units</div><ul>${names}</ul><div class="tile-list-title">Tile contents</div><ul>${objects}</ul><small>Tap a unit or object to reveal its action.</small>`;
+    panel.innerHTML = `<div class="occupants-heading"><b>👣 You are on ${currentTerrain} · ${currentRegion?.name || "Unknown Region"} (${state.player.x}, ${state.player.y})</b><span>${occupants.length} unit${occupants.length === 1 ? "" : "s"}</span></div>${!isCurrentTile ? `<small>Selected tile: ${terrain} · ${region?.name || "Unknown Region"}${region ? ` · ${region.biome}` : ""} (${tile.x}, ${tile.y})</small>` : currentRegion ? `<small>${currentRegion.biome} biome</small>` : ""}<div class="tile-list-title">Units</div><ul>${names}</ul><div class="tile-list-title">Tile contents</div><ul>${objects}</ul><small>Tap a unit or object to reveal its action.</small>`;
     panel.dataset.signature = signature;
   }
   const countdown = panel.querySelector(".tile-standoff-countdown");
@@ -360,7 +376,8 @@ function renderEncounterPanel() {
   const enemy = state.ais.find((ai) => ai.id === enemyId);
   panel.classList.remove("hidden");
   const aiDecision = encounter.aiDecision?.action || "deciding";
-  const key = `${encounter.participants.join("|")}:${encounter.x},${encounter.y}:${encounter.ready}:${state.paused}:${aiDecision}:${enemy?.hp}`;
+  const awaitingDecision = !!encounter.awaitingPlayerDecision;
+  const key = `${encounter.participants.join("|")}:${encounter.x},${encounter.y}:${encounter.ready}:${state.paused}:${awaitingDecision}:${aiDecision}:${enemy?.hp}`;
   if (panel.dataset.encounterKey === key) {
     const countdown = panel.querySelector("#encounterCountdown");
     if (countdown) countdown.textContent = `Decision available in ${encounter.remaining} points.`;
@@ -373,6 +390,11 @@ function renderEncounterPanel() {
     return;
   }
   const aiIntentText = aiDecision === "fight" ? "ready to fight" : aiDecision === "retreat" ? "plans to retreat" : aiDecision === "hide" ? "plans to hide" : "deciding";
-  panel.innerHTML = `<b>🤝 Decide: ${enemyId} · <span id="encounterEnemyHp">${enemy ? `${enemy.hp}/${enemy.maxHp} HP` : ""}</span></b><div>30-point rest finished. AI ${aiIntentText}. Piliin ang susunod na gagawin.</div><div class="encounter-actions"><button class="btn-battle" onclick="choosePlayerEncounter('fight')" ${state.paused ? "disabled" : ""}>⚔️ Fight</button><button onclick="choosePlayerEncounter('hide')" ${state.paused ? "disabled" : ""}>🫥 Hide</button><button onclick="choosePlayerEncounter('retreat')" ${state.paused ? "disabled" : ""}>🏃 Retreat</button></div>`;
+  const decisionText = awaitingDecision
+    ? `Nag-alok ng laban si ${enemyId}. Naka-pause ang mundo; pumili ng Fight o Retreat.`
+    : `30-point rest finished. AI ${aiIntentText}. Piliin ang susunod na gagawin.`;
+  const canChoose = !state.paused || awaitingDecision;
+  const hideButton = awaitingDecision ? "" : `<button onclick="choosePlayerEncounter('hide')" ${canChoose ? "" : "disabled"}>🫥 Hide</button>`;
+  panel.innerHTML = `<b>🤝 Decide: ${enemyId} · <span id="encounterEnemyHp">${enemy ? `${enemy.hp}/${enemy.maxHp} HP` : ""}</span></b><div>${decisionText}</div><div class="encounter-actions"><button class="btn-battle" onclick="choosePlayerEncounter('fight')" ${canChoose ? "" : "disabled"}>⚔️ Fight</button>${hideButton}<button onclick="choosePlayerEncounter('retreat')" ${canChoose ? "" : "disabled"}>🏃 Retreat</button></div>`;
   panel.dataset.encounterKey = key;
 }

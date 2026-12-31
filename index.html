@@ -154,7 +154,7 @@
     /* Main Grid Layout */
     .layout {
       display: grid;
-      grid-template-columns: 1.35fr 0.95fr;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr);
       gap: 12px;
       align-items: start;
     }
@@ -166,6 +166,7 @@
     }
 
     .panel {
+      min-width: 0;
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -194,58 +195,90 @@
       border: 1px solid #1e293b;
       border-radius: 10px;
       padding: 12px;
-      overflow-x: auto;
+      width: 100%;
+      min-width: 0;
+      min-height: 320px;
+      max-height: min(76vh, 760px);
+      overflow: auto;
       display: flex;
-      justify-content: center;
+      justify-content: flex-start;
+      cursor: grab;
+      touch-action: none;
+      overscroll-behavior: contain;
+    }
+
+    .map-wrapper.is-dragging,
+    .map-wrapper.is-dragging .tile {
+      cursor: grabbing;
     }
 
     .grid-board {
       position: relative;
+      align-self: flex-start;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: var(--grid-gap);
+      padding: min(50vh, 320px) min(50vw, 320px);
+      margin: 0 auto;
       user-select: none;
     }
 
     .grid-row {
       display: flex;
-      gap: 4px;
+      gap: var(--grid-gap);
     }
 
-    /* Offset odd rows by half tile width (0.5 * tileSize) */
+    /* Half a tile plus half the gap keeps staggered rows centered. */
     .grid-row.offset {
-      margin-left: calc(var(--tile-size) * 0.5 + 2px);
+      margin-left: calc((var(--tile-size) + var(--grid-gap)) / 2);
     }
 
     :root {
-      --tile-size: 56px;
-    }
-
-    @media (max-width: 600px) {
-      :root {
-        --tile-size: 42px;
-      }
+      --tile-size: 64px;
+      --grid-gap: 0px;
+      --grid-line-color: #64748b;
     }
 
     .tile {
       width: var(--tile-size);
       height: var(--tile-size);
       background: #141c2c;
-      border: 1px solid #26334d;
-      border-radius: 8px;
+      background-image: url("assets/tilesets/tilesets.png");
+      background-repeat: no-repeat;
+      background-size: 1000% 1000%;
+      image-rendering: pixelated;
+      border-radius: 0;
       position: relative;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: transform 0.12s, border-color 0.15s, background 0.15s, box-shadow 0.15s;
+      --tile-grid-shadow: none;
+      box-shadow: var(--tile-grid-shadow);
+      transition: box-shadow 0.15s;
       font-size: 0.72rem;
     }
 
-    .tile:hover {
-      border-color: #64748b;
-      background: #1a253b;
+    .map-wrapper.grid-lines-on .tile {
+      --tile-grid-shadow: inset -1px 0 0 var(--grid-line-color), inset 0 -1px 0 var(--grid-line-color);
+    }
+
+    .tile::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      transition: background-color 0.15s;
+    }
+
+    .tile > * {
+      z-index: 1;
+    }
+
+    .tile:hover::before {
+      background-color: rgba(226, 232, 240, 0.14);
     }
 
     .tile .coord {
@@ -269,66 +302,34 @@
       50% { transform: scale(1.25); opacity: 1; }
     }
 
-    /* Highlighted 6 valid neighbor moves */
-    .tile.move-valid {
-      border-color: var(--green);
-      background: rgba(16, 185, 129, 0.12);
-      box-shadow: inset 0 0 10px rgba(16, 185, 129, 0.25);
-    }
-
-    .tile.move-valid:hover {
-      background: rgba(16, 185, 129, 0.25);
-      transform: scale(1.04);
-    }
-
     /* Valid attack move (AI is on neighbor tile) */
     .tile.attack-valid {
-      border-color: var(--red);
-      background: rgba(239, 68, 68, 0.18);
-      box-shadow: inset 0 0 12px rgba(239, 68, 68, 0.35);
+      box-shadow: var(--tile-grid-shadow), inset 0 0 12px rgba(239, 68, 68, 0.35);
+    }
+
+    .tile.attack-valid::before {
+      background-color: rgba(239, 68, 68, 0.22);
     }
 
     .tile.player-here {
-      border-color: #60a5fa;
-      box-shadow: 0 0 12px rgba(96, 165, 250, 0.35);
+      box-shadow: var(--tile-grid-shadow), 0 0 12px rgba(96, 165, 250, 0.35);
     }
 
     .unit-chip {
-      width: 34px;
-      height: 34px;
-      border-radius: 8px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      font-weight: 900;
-      font-size: 0.72rem;
-      color: #fff;
-      border: 2px solid transparent;
-      box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+      position: absolute;
+      inset: 0;
+      width: 64px;
+      height: 64px;
+      flex: 0 0 auto;
+      background-image: url("assets/tilesets/tilesets.png");
+      background-repeat: no-repeat;
+      background-size: 1000% 1000%;
+      image-rendering: pixelated;
+      filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .8));
     }
 
-    @media (max-width: 600px) {
-      .unit-chip {
-        width: 28px;
-        height: 28px;
-        font-size: 0.62rem;
-      }
-    }
-
-    .unit-player {
-      background: linear-gradient(135deg, #2563eb, #0284c7);
-      border-color: #bae6fd;
-    }
-
-    .unit-ai {
-      background: linear-gradient(135deg, #dc2626, #991b1b);
-      border-color: #fecaca;
-    }
-
-    .unit-neutral {
-      background: linear-gradient(135deg, #a16207, #713f12);
-      border-color: #fde68a;
+    .unit-chip.facing-left {
+      transform: scaleX(-1);
     }
 
     .faction-marker {
@@ -354,14 +355,22 @@
     }
 
     .tile-sub {
+      position: absolute;
+      z-index: 2;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      background: rgba(0, 0, 0, .65);
+      text-align: center;
       font-size: 0.56rem;
       color: var(--muted);
-      margin-top: 2px;
+      margin-top: 0;
+      line-height: 1.2;
       font-weight: 700;
     }
 
     /* Rain Weather Overlay (Chaotic 5-tile moving front) */
-    .tile.in-rain {
+    .tile.in-rain::before {
       background-image: repeating-linear-gradient(
         -45deg,
         rgba(56, 189, 248, 0.14),
@@ -369,6 +378,25 @@
         rgba(14, 116, 144, 0.06) 5px,
         rgba(14, 116, 144, 0.06) 10px
       );
+    }
+
+    .tile.in-radiation::before {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(251, 146, 60, 0.28),
+        rgba(251, 146, 60, 0.28) 5px,
+        rgba(127, 29, 29, 0.1) 5px,
+        rgba(127, 29, 29, 0.1) 10px
+      );
+    }
+
+    .tile.in-radiation.in-rain::before {
+      background-image:
+        repeating-linear-gradient(-45deg, rgba(251, 146, 60, 0.25), rgba(251, 146, 60, 0.25) 5px, transparent 5px, transparent 10px),
+        repeating-linear-gradient(45deg, rgba(56, 189, 248, 0.18), rgba(56, 189, 248, 0.18) 5px, transparent 5px, transparent 10px);
+    }
+
+    .tile.in-rain {
       border-color: rgba(56, 189, 248, 0.55);
     }
     .tile .rain-badge {
@@ -377,6 +405,14 @@
       right: 4px;
       font-size: 0.62rem;
       opacity: 0.9;
+      pointer-events: none;
+    }
+    .tile .radiation-badge {
+      position: absolute;
+      bottom: 2px;
+      left: 4px;
+      font-size: 0.68rem;
+      color: #fed7aa;
       pointer-events: none;
     }
 
@@ -874,6 +910,7 @@
       <div class="seed-controls">
         <button id="btnPause" onclick="toggleWorldPause()">⏸ Pause</button>
         <button id="btnFogToggle" class="fog-toggle-btn active" onclick="toggleFogOfWar()">🌫️ Fog: ON</button>
+        <button id="btnGridToggle" class="fog-toggle-btn" onclick="toggleGridLines()" aria-pressed="false">▦ Grid: OFF</button>
         <label for="seedInput" style="font-size:0.74rem; color:var(--muted);">Seed:</label>
         <input id="seedInput" class="seed-input" type="text" value="MAP-9042" />
         <button class="btn-primary" onclick="initWorldFromInput()">Generate New World</button>
@@ -885,7 +922,7 @@
       <!-- Left: Offset Square World Map -->
       <div class="panel">
         <div class="panel-title">
-          <span>6-Direction Offset Square Grid (9x8)</span>
+          <span>6-Direction Offset Square Grid (30x30)</span>
           <span style="font-size:0.7rem; color:var(--muted);" id="phaseText">PLAYER PHASE</span>
         </div>
 
@@ -925,11 +962,9 @@
           <div style="font-size:.72rem; margin-bottom:6px; color:var(--muted); text-align:center;">Movement compass · dot = MOVE · 🔍 = SCOUT</div>
           <div id="movementDirections" class="movement-directions"></div>
         </div>
-        <div id="encounterPanel" class="stat-box encounter-panel hidden" aria-live="polite"></div>
-        <div id="tileOccupantsPanel" class="stat-box tile-occupants" aria-live="polite"></div>
       </div>
 
-      <!-- Right: Stats, AI Units, Serial Registry, Activity Log -->
+      <!-- Right: Player status, tile actions, and player log -->
       <div class="panel">
         <!-- Player Stats -->
         <div>
@@ -950,43 +985,24 @@
           </div>
         </div>
 
-        <!-- Living AI Units -->
         <div>
           <div class="panel-title" style="margin-bottom:8px;">
-            <span>🤖 AI & Neutral Units</span>
-            <span id="aiAliveCount" style="font-size:0.72rem; color:var(--muted);">3 AI · 1 neutral</span>
+            <span>👣 Tile List & Actions</span>
           </div>
-          <div id="aiList" style="display:flex; flex-direction:column; gap:6px;"></div>
-        </div>
-
-        <!-- World Loot Serial Registry -->
-        <div>
-          <div class="panel-title" style="margin-bottom:8px;">
-            <span>🏷️ World Loot Registry (Unique Serials)</span>
-            <span id="lootRemainingText" style="font-size:0.7rem; color:var(--gold);">0 visible</span>
-          </div>
-          <div class="scroll-box">
-            <table class="registry-table">
-              <thead>
-                <tr>
-                  <th>Serial</th>
-                  <th>Icon</th>
-                  <th>Name</th>
-                  <th>Holder</th>
-                </tr>
-              </thead>
-              <tbody id="registryBody"></tbody>
-            </table>
+          <div id="tileOccupantsPanel" class="stat-box tile-occupants" aria-live="polite"></div>
+          <div id="encounterPanel" class="stat-box encounter-panel hidden" aria-live="polite"></div>
+          <div id="gameOverPanel" class="stat-box hidden" role="status">
+            <b>Game Over</b> · Nandoon pa ang katawan mo; tuloy ang autonomous world hanggang ma-loot o mag-decay ito.
+            <button class="btn-primary" onclick="restartAfterDefeat()">New World</button>
           </div>
         </div>
 
-        <!-- Event Log -->
         <div>
           <div class="panel-title" style="margin-bottom:8px;">
-            <span>📜 World Activity Log</span>
+            <span>📜 Player Logs</span>
           </div>
-          <div class="scroll-box" style="max-height:140px;" id="worldLogBox">
-            <div id="worldLogList" class="log-list"></div>
+          <div class="scroll-box" style="max-height:180px;" id="playerLogBox">
+            <div id="playerLogList" class="log-list"></div>
           </div>
         </div>
       </div>
@@ -1063,9 +1079,6 @@
         <button class="btn-green hidden" id="btnBattleContinue" onclick="closeBattleModal()" style="width:100%;">
           RETURN TO WORLD MAP
         </button>
-        <button class="btn-primary hidden" id="btnGameOverRestart" onclick="restartAfterDefeat()" style="width:100%;">
-          NEW WORLD (RESTART)
-        </button>
       </div>
 
       <div class="scroll-box" style="max-height:115px;" id="battleLogBox">
@@ -1108,6 +1121,8 @@
   </div>
 
   <script src="inventory.js"></script>
+  <script src="biomeSetting.js"></script>
+  <script src="generateWorld.js"></script>
   <script src="ai_logic.js"></script>
   <script src="movement.js"></script>
   <script src="control.js"></script>
@@ -1115,8 +1130,8 @@
     // =========================================================================
     // 1. DATA-DRIVEN LOOKUP LIBRARIES (No ES6 Classes)
     // =========================================================================
-    const GRID_COLS = 9;
-    const GRID_ROWS = 8;
+    const GRID_COLS = 30;
+    const GRID_ROWS = 30;
 
     const ICON_LIB = {
       GREEN: { id: "GREEN", icon: "🟢", label: "GREEN", desc: "Basic Attack", base: true },
@@ -1125,81 +1140,14 @@
       SHIELD:{ id: "SHIELD",icon: "🛡️", label: "SHIELD",desc: "Block; reflective gear can return GREEN damage", base: false }
     };
 
-    const ITEM_LIB = [
-      { serial: "WPN-SWD-001", name: "Basic Sword", iconType: "RED", category: "weapon", equipSlot: "hand", handedness: "1H", weight: 2, tags: ["weapon", "firstStrike"], atkBonus: 4, value: 10, cards: [
-        { icon: "GREEN", name: "Sword Basic Attack", damageBonus: 0, tags: ["basicAttack"] },
-        { icon: "RED", name: "Sword First Strike", damageBonus: 2, tags: ["firstStrike", "highDmg"] }
-      ] },
-      { serial: "WPN-HMR-001", name: "Forge Hammer", iconType: "BLUE", category: "weapon", equipSlot: "hand", handedness: "2H", weight: 4, tags: ["weapon", "negateS"], atkBonus: 3, value: 12, cards: [
-        { icon: "GREEN", name: "Hammer Basic Attack", damageBonus: 0, tags: ["basicAttack"] },
-        { icon: "BLUE", name: "Shield Breaker", damageBonus: 1, tags: ["negateS", "highDmg"] }
-      ] },
-      { serial: "SHD-RFL-001", name: "Reflective Shield", iconType: "SHIELD", category: "shield", equipSlot: "hand", handedness: "1H", weight: 3, tags: ["shield", "reflect"], atkBonus: 0, value: 9, cards: [
-        { icon: "GREEN", name: "Shield Bash", damageBonus: 0, tags: ["basicAttack"] },
-        { icon: "SHIELD", name: "Reflect", damageBonus: 0, tags: ["reflect"] }
-      ] },
-      { serial: "SHD-PLN-001", name: "Plain Shield", iconType: "SHIELD", category: "shield", equipSlot: "hand", handedness: "1H", weight: 3, tags: ["shield"], atkBonus: 0, value: 8, cards: [
-        { icon: "GREEN", name: "Shield Bash", damageBonus: 0, tags: ["basicAttack"] },
-        { icon: "SHIELD", name: "Block", damageBonus: 0, tags: [] }
-      ] },
-      { serial: "WPN-RED-001", name: "Crimson Blade", iconType: "RED", category: "weapon", equipSlot: "hand", handedness: "1H", weight: 2, tags: ["weapon", "firstStrike"], atkBonus: 5, value: 12, cards: [
-        { icon: "GREEN", name: "Crimson Basic Attack", damageBonus: 0, tags: ["basicAttack"] },
-        { icon: "RED", name: "Crimson First Strike", damageBonus: 2, tags: ["firstStrike", "highDmg"] }
-      ] },
-      { serial: "WPN-RED-002", name: "Viper Edge", iconType: "RED", category: "weapon", equipSlot: "hand", handedness: "1H", weight: 2, tags: ["weapon", "firstStrike"], atkBonus: 4, value: 10, cards: [
-        { icon: "GREEN", name: "Viper Basic Attack", damageBonus: 0, tags: ["basicAttack"] },
-        { icon: "RED", name: "Viper First Strike", damageBonus: 1, tags: ["firstStrike", "highDmg"] }
-      ] },
-      { serial: "MOD-BLU-001", name: "Phase Disrupter", iconType: "BLUE", category: "weapon", equipSlot: "hand", handedness: "2H", weight: 4, tags: ["weapon", "negateS"], atkBonus: 3, value: 11, cards: [
-        { icon: "GREEN", name: "Disrupter Attack", damageBonus: 0, tags: ["basicAttack"] },
-        { icon: "BLUE", name: "Shield Breaker", damageBonus: 1, tags: ["negateS", "highDmg"] }
-      ] },
-      { serial: "MOD-BLU-002", name: "Null Capacitor", iconType: "BLUE", category: "weapon", equipSlot: "hand", handedness: "1H", weight: 2, tags: ["weapon", "negateS"], atkBonus: 2, value: 9, cards: [
-        { icon: "GREEN", name: "Capacitor Attack", damageBonus: 0, tags: ["basicAttack"] },
-        { icon: "BLUE", name: "Null Strike", damageBonus: 0, tags: ["negateS"] }
-      ] },
-      { serial: "SHD-GRN-001", name: "Scrap Buckler", iconType: "SHIELD", category: "shield", equipSlot: "hand", handedness: "1H", weight: 2, tags: ["shield", "reflect"], atkBonus: 0, value: 7, cards: [
-        { icon: "GREEN", name: "Buckler Bash", damageBonus: 0, tags: ["basicAttack"] },
-        { icon: "SHIELD", name: "Reflect", damageBonus: 0, tags: ["reflect"] }
-      ] },
-      { serial: "WPN-GRN-001", name: "Iron Knuckle", iconType: "GREEN", category: "weapon", equipSlot: "hand", handedness: "1H", weight: 2, tags: ["weapon"], atkBonus: 4, value: 8, cards: [
-        { icon: "GREEN", name: "Knuckle Strike", damageBonus: 2, tags: ["basicAttack", "highDmg"] }
-      ] },
-      { serial: "SHD-002", name: "Alloy Guard", iconType: "SHIELD", category: "shield", equipSlot: "hand", handedness: "1H", weight: 3, tags: ["shield"], atkBonus: 0, value: 8, cards: [
-        { icon: "GREEN", name: "Guard Bash", damageBonus: 0, tags: ["basicAttack"] },
-        { icon: "SHIELD", name: "Block", damageBonus: 0, tags: [] }
-      ] },
-      { serial: "MAT-SCR-001", name: "Scrap Metal", iconType: "GREEN", category: "material", weight: 2, tags: ["material", "scrap"], atkBonus: 0, value: 5, cards: [] },
-      { serial: "MAT-STN-001", name: "Stone", iconType: "GREEN", category: "material", weight: 3, tags: ["material", "stone"], atkBonus: 0, value: 2, cards: [] },
-      { serial: "GEAR-HAT-001", name: "Canvas Cap", iconType: "GREEN", category: "equipment", equipSlot: "head", weight: 1, tags: ["equipment", "clothing", "head"], atkBonus: 0, value: 3, cards: [] },
-      { serial: "GEAR-SHR-001", name: "Work Shirt", iconType: "GREEN", category: "equipment", equipSlot: "shirt", weight: 2, tags: ["equipment", "clothing", "shirt"], atkBonus: 0, value: 4, cards: [] },
-      { serial: "GEAR-PNT-001", name: "Cargo Pants", iconType: "GREEN", category: "equipment", equipSlot: "pants", weight: 2, tags: ["equipment", "clothing", "pants"], atkBonus: 0, value: 5, cards: [] },
-      { serial: "GEAR-SHO-001", name: "Worn Boots", iconType: "GREEN", category: "equipment", equipSlot: "shoes", weight: 2, tags: ["equipment", "clothing", "shoes"], atkBonus: 0, value: 4, cards: [] },
-      { serial: "GEAR-GLV-001", name: "Work Gloves", iconType: "GREEN", category: "equipment", equipSlot: "gloves", weight: 1, tags: ["equipment", "clothing", "gloves"], atkBonus: 0, value: 3, cards: [] },
-      { serial: "GEAR-BAG-001", name: "Canvas Backpack", iconType: "GREEN", category: "equipment", equipSlot: "backpack", weight: 3, tags: ["equipment", "backpack"], atkBonus: 0, value: 6, cards: [] }
-    ];
+    const TILESET_PATH = "assets/tilesets/tilesets.png";
+    const TILESET_COLS = 10;
+    const TILESET_ROWS = 10;
 
-    // =========================================================================
-    // 2. DETERMINISTIC SEEDED PRNG (Mulberry32)
-    // =========================================================================
-    function hashSeed(str) {
-      let h = 2166136261 >>> 0;
-      for (let i = 0; i < str.length; i++) {
-        h ^= str.charCodeAt(i);
-        h = Math.imul(h, 16777619);
-      }
-      return h >>> 0;
-    }
-
-    function createRng(seedStr) {
-      let a = hashSeed(seedStr || "MAP-9042");
-      return function () {
-        a |= 0;
-        a = (a + 0x6d2b79f5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      };
+    function tilesetPos(col, row) {
+      const px = TILESET_COLS > 1 ? (col / (TILESET_COLS - 1)) * 100 : 0;
+      const py = TILESET_ROWS > 1 ? (row / (TILESET_ROWS - 1)) * 100 : 0;
+      return `${px}% ${py}%`;
     }
 
     // =========================================================================
@@ -1248,6 +1196,12 @@
       return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.z - b.z));
     }
 
+    function getFacingFromMovement(fromX, fromY, toX, toY) {
+      const fromVisualX = fromX + (fromY % 2) * 0.5;
+      const toVisualX = toX + (toY % 2) * 0.5;
+      return toVisualX < fromVisualX ? "left" : "right";
+    }
+
     // =========================================================================
     // 4. GLOBAL GAME STATE
     // =========================================================================
@@ -1275,8 +1229,12 @@
       scoutMode: false,
       campfire: { x: 4, y: 4 },
       tileTraits: {},
+      terrain: {},
+      regions: [],
+      regionGrid: {},
       lootRegistry: [], // Item ownership, floor/container location, and tile coordinates.
       fogEnabled: true,
+      gridLinesEnabled: false,
       explored: new Set(), // "x,y" strings seen by Player
       weather: {
         type: "RAIN",
@@ -1292,12 +1250,17 @@
     const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
     function logWorld(msg, type = "") {
-      const list = document.getElementById("worldLogList");
+      // World-only events are intentionally kept out of the Player Logs panel.
+    }
+
+    function logPlayer(msg, type = "") {
+      const list = document.getElementById("playerLogList");
+      if (!list) return;
       const el = document.createElement("div");
       el.className = "log-item " + type;
       el.innerHTML = msg;
       list.appendChild(el);
-      const box = document.getElementById("worldLogBox");
+      const box = document.getElementById("playerLogBox");
       box.scrollTop = box.scrollHeight;
     }
 
@@ -1312,257 +1275,25 @@
     }
 
     // =========================================================================
-    // 5. WORLD GENERATION (Seeded & Unique Serialized Loot)
-    // =========================================================================
-    function initWorldFromInput() {
-      const val = document.getElementById("seedInput").value.trim() || "MAP-9042";
-      initWorld(val);
-    }
-
-    function initWorld(seedStr) {
-      state.seed = seedStr;
-      state.turn = 1;
-      state.rng = createRng(seedStr);
-      state.explored = new Set();
-      state.inBattle = false;
-      state.gameOver = false;
-      state.battle = null;
-      state.aiBattles = [];
-      state.standoffs = [];
-      state.containers = [];
-      state.npcs = [];
-      state.tradeSession = null;
-      state.tileTraits = {};
-      state.paused = false;
-      state.cancelConfirmWasPaused = false;
-      state.cancelConfirmationOpen = false;
-      state.inspectedTile = null;
-      state.selectedTileObject = null;
-      state.pendingMove = null;
-      state.player && (state.player.action = null);
-      state.scoutedTiles = new Set();
-      state.scoutMode = false;
-      state.elapsedPoints = 0;
-      state.aiBattlePointBank = 0;
-      document.getElementById("moveConfirm").classList.remove("open");
-
-      document.getElementById("worldLogList").innerHTML = "";
-      document.getElementById("battleModal").classList.remove("open");
-      document.getElementById("tradeModal").classList.remove("open");
-
-      // Spawn Player & 3 AI Units across two rival factions
-      state.player = {
-        id: "P",
-        name: "Player",
-        x: 1,
-        y: 2,
-        hp: 100,
-        maxHp: 100,
-        baseAtk: 25,
-        loot: [],
-        alive: true,
-        restTurns: 0,
-        action: null
-      };
-      initializeUnitInventory(state.player);
-
-      state.ais = [
-        { id: "AI-1", name: "AI-1", faction: "EMBER", profile: { aggression: 0.82, weaponConfidence: 0.78, visionRadius: 1, tradeTraits: ["highDmg", "firstStrike"] }, moveCost: 220, x: 7, y: 1, hp: 60, maxHp: 60, baseAtk: 18, loot: [], alive: true, restTurns: 0, knownEnemies: {} },
-        { id: "AI-2", name: "AI-2", faction: "EMBER", profile: { aggression: 0.58, weaponConfidence: 0.52, visionRadius: 1, tradeTraits: ["highDmg", "negateS"] }, moveCost: 256, x: 7, y: 5, hp: 60, maxHp: 60, baseAtk: 18, loot: [], alive: true, restTurns: 0, knownEnemies: {} },
-        { id: "AI-3", name: "AI-3", faction: "TIDE", profile: { aggression: 0.72, weaponConfidence: 0.68, visionRadius: 1, tradeTraits: ["highDmg", "reflect"] }, moveCost: 190, x: 1, y: 7, hp: 60, maxHp: 60, baseAtk: 18, loot: [], alive: true, restTurns: 0, knownEnemies: {} }
-      ];
-      state.knownAISightings = new Set();
-      for (const ai of state.ais) {
-        initializeUnitInventory(ai);
-        ai.exploredTiles = new Set([`${ai.x},${ai.y}`]);
-        ai.scoutedTiles = new Set([`${ai.x},${ai.y}`]);
-      }
-
-      // Build unique occupied keys so loot spawns on distinct tiles
-      const occupied = new Set([
-        `${state.player.x},${state.player.y}`,
-        `${state.ais[0].x},${state.ais[0].y}`,
-        `${state.ais[1].x},${state.ais[1].y}`,
-        `${state.ais[2].x},${state.ais[2].y}`,
-        `${state.campfire.x},${state.campfire.y}`
-      ]);
-
-      // Shuffle / pick random free tiles deterministically from seed
-      const freeTiles = [];
-      for (let y = 0; y < GRID_ROWS; y++) {
-        for (let x = 0; x < GRID_COLS; x++) {
-          if (!occupied.has(`${x},${y}`)) {
-            freeTiles.push({ x, y });
-          }
-        }
-      }
-
-      for (let i = freeTiles.length - 1; i > 0; i--) {
-        const j = Math.floor(state.rng() * (i + 1));
-        const tmp = freeTiles[i];
-        freeTiles[i] = freeTiles[j];
-        freeTiles[j] = tmp;
-      }
-
-      for (let y = 0; y < GRID_ROWS; y++) {
-        for (let x = 0; x < GRID_COLS; x++) {
-          state.tileTraits[`${x},${y}`] = TILE_TRAITS[Math.floor(state.rng() * TILE_TRAITS.length)];
-        }
-      }
-
-      // Keep some items on the floor and group the rest into searchable containers.
-      const containerNames = ["Cabinet", "Wooden Chest", "Supply Crate", "Locker", "Barrel"];
-      state.containers = [];
-      const floorIndices = new Set([Math.floor(state.rng() * ITEM_LIB.length)]);
-      for (let i = 0; i < ITEM_LIB.length; i++) if (!floorIndices.has(i) && state.rng() < 0.18) floorIndices.add(i);
-      const floorTiles = freeTiles.slice(0, floorIndices.size);
-      const hiddenItemCount = ITEM_LIB.length - floorIndices.size;
-      const loadedContainerCount = Math.max(1, Math.ceil(hiddenItemCount / 3));
-      const loadedContainerTiles = freeTiles.slice(floorIndices.size, floorIndices.size + loadedContainerCount);
-      const loadedContainers = loadedContainerTiles.map((tile, idx) => ({
-        id: `CONT-${idx + 1}`,
-        name: containerNames[Math.floor(state.rng() * containerNames.length)],
-        x: tile.x,
-        y: tile.y,
-        opened: false,
-        revealedTo: [],
-        itemSerials: []
-      }));
-      state.containers.push(...loadedContainers);
-      let floorOrdinal = 0;
-      let hiddenOrdinal = 0;
-      state.lootRegistry = ITEM_LIB.map((item, idx) => {
-        const onFloor = floorIndices.has(idx);
-        const container = onFloor ? null : loadedContainers[Math.floor(hiddenOrdinal++ / 3)];
-        const tile = onFloor ? floorTiles[floorOrdinal++] : container;
-        if (container) container.itemSerials.push(item.serial);
-        return {
-          serial: item.serial,
-          name: item.name,
-          iconType: item.iconType,
-          cards: item.cards.map((card) => ({ ...card, tags: [...card.tags] })),
-          tags: [...item.tags],
-          category: item.category,
-          equipSlot: item.equipSlot,
-          handedness: item.handedness,
-          weight: item.weight,
-          atkBonus: item.atkBonus,
-          value: item.value,
-          condition: item.cards.length ? [45, 75, 90][Math.floor(state.rng() * 3)] : 100,
-          holder: "GROUND",
-          locationType: onFloor ? "FLOOR" : "CONTAINER",
-          containerId: container?.id || null,
-          x: tile.x,
-          y: tile.y
-        };
-      });
-      const emptyContainerCount = Math.max(2, Math.floor(ITEM_LIB.length * 0.3));
-      for (let i = 0; i < emptyContainerCount; i++) {
-        const tile = freeTiles[floorIndices.size + loadedContainerCount + i];
-        if (!tile) break;
-        state.containers.push({
-          id: `EMPTY-${i + 1}`,
-          name: containerNames[Math.floor(state.rng() * containerNames.length)],
-          x: tile.x,
-          y: tile.y,
-          opened: false,
-          revealedTo: [],
-          itemSerials: []
-        });
-      }
-
-      const traderIndex = floorIndices.size + loadedContainerCount + emptyContainerCount;
-      const traderTile = freeTiles[traderIndex] || { x: state.campfire.x, y: state.campfire.y };
-      const trader = {
-        id: "TRADER-1",
-        name: "Mira · Neutral Trader",
-        faction: "NEUTRAL",
-        role: "trader",
-        profile: { visionRadius: 1 },
-        x: traderTile.x,
-        y: traderTile.y,
-        alive: true,
-        loot: [],
-        exploredTiles: new Set([`${traderTile.x},${traderTile.y}`]),
-        scoutedTiles: new Set([`${traderTile.x},${traderTile.y}`]),
-        tradingWith: null
-      };
-      initializeUnitInventory(trader);
-      trader.tradeInventory = trader.loot;
-      const traderStock = [
-        ["WPN-SWD-001", 75],
-        ["WPN-HMR-001", 45],
-        ["MAT-SCR-001", 100],
-        ["MAT-STN-001", 100]
-      ];
-      for (const [templateSerial, condition] of traderStock) {
-        const template = ITEM_LIB.find((item) => item.serial === templateSerial);
-        const item = {
-          ...template,
-          serial: `TRD-MIRA-${template.serial}`,
-          cards: template.cards.map((card) => ({ ...card, tags: [...card.tags] })),
-          tags: [...template.tags],
-          condition,
-          holder: trader.id,
-          locationType: "TRADE",
-          x: trader.x,
-          y: trader.y
-        };
-        addInventoryItemToUnit(trader, item);
-        state.lootRegistry.push(item);
-      }
-      state.npcs.push(trader);
-
-      // Spawn chaotic 5-tile Rain weather front near map edge
-      generateWeatherFront();
-      updateFogOfWar();
-      state.scoutedTiles.add(`${state.player.x},${state.player.y}`);
-
-      logWorld(`World generated with seed <b>${seedStr}</b>. Unique item serials are assigned; loot stays hidden until it is visible or searched.`, "turn");
-      logWorld("🧑‍💼 A neutral trader is somewhere in the world. Explore to find her, then select her to trade.", "effect");
-      logWorld(`🌧️ <b>Weather Alert:</b> 5-tile Rain Front drifting <b>${state.weather.dir === 1 ? "EAST" : "WEST"}</b> (actions progress at 0.5×, -3% DMG).`, "effect");
-      logWorld(`🔥 Campfire node is at (${state.campfire.x},${state.campfire.y}); AI factions know this coordinate for patrol and rest.`, "effect");
-      logWorld(`Turn 1: Player muna gagalaw. Scout nearby tiles, then move or search containers and floor loot.`);
-      renderAll();
-    }
-
-    // =========================================================================
     // 5B. FOG OF WAR & CHAOTIC 5-TILE MOVING WEATHER
     // =========================================================================
-    function generateWeatherFront() {
-      const dir = state.rng() > 0.5 ? 1 : -1;
-      const startX = dir === 1 ? 0 : GRID_COLS - 1;
-      const startY = Math.floor(state.rng() * GRID_ROWS);
-      const tiles = [{ x: startX, y: startY }];
-      const keySet = new Set([`${startX},${startY}`]);
-
-      // Random-walk expansion to form a connected, chaotic 5-tile shape
-      let guard = 0;
-      while (tiles.length < 5 && guard < 100) {
-        guard++;
-        const anchor = tiles[Math.floor(state.rng() * tiles.length)];
-        const neighbors = getNeighbors(anchor.x, anchor.y);
-        const pick = neighbors[Math.floor(state.rng() * neighbors.length)];
-        const k = `${pick.x},${pick.y}`;
-        if (!keySet.has(k)) {
-          keySet.add(k);
-          tiles.push({ x: pick.x, y: pick.y });
-        }
-      }
-
-      state.weather = { type: "RAIN", tiles, dir };
-    }
 
     function driftWeather() {
-      const dir = state.weather.dir;
+      let dir = state.weather.dir;
+      if (state.weather.tiles.some((tile) => tile.y + dir < 0 || tile.y + dir >= GRID_ROWS)) dir *= -1;
+      state.weather.dir = dir;
       state.weather.tiles = state.weather.tiles.map((t) => ({
-        x: (t.x + dir + GRID_COLS) % GRID_COLS,
-        y: t.y
+        x: t.x,
+        y: t.y + dir
       }));
     }
 
     function isTileInRain(x, y) {
       return state.weather.tiles.some((t) => t.x === x && t.y === y);
+    }
+
+    function canUnitEnterTile(unit, x, y) {
+      return !isRadiationTile(x, y) || hasRadiationMask(unit);
     }
 
     function getPlayerVisionRadius() {
@@ -1579,6 +1310,15 @@
       btn.textContent = state.fogEnabled ? "🌫️ Fog: ON" : "👁️ Fog: OFF";
       btn.classList.toggle("active", state.fogEnabled);
       renderMap();
+    }
+
+    function toggleGridLines() {
+      state.gridLinesEnabled = !state.gridLinesEnabled;
+      document.querySelector(".map-wrapper").classList.toggle("grid-lines-on", state.gridLinesEnabled);
+      const btn = document.getElementById("btnGridToggle");
+      btn.textContent = state.gridLinesEnabled ? "▦ Grid: ON" : "▦ Grid: OFF";
+      btn.classList.toggle("active", state.gridLinesEnabled);
+      btn.setAttribute("aria-pressed", String(state.gridLinesEnabled));
     }
 
     // Cards stay separate by equipment instance, so repeated icons remain distinct choices.
@@ -1624,9 +1364,36 @@
       return state.containers.filter((container) => container.x === x && container.y === y);
     }
 
+    function reserveScavengeTarget(unit, action, { priority = false } = {}) {
+      if (!unit || action?.type !== "scavenge") return false;
+      const target = action.targetKind === "container"
+        ? state.containers.find((container) => container.id === action.targetId)
+        : ["floor", "containerItem"].includes(action.targetKind)
+          ? state.lootRegistry.find((item) => item.serial === action.targetId && item.holder === "GROUND")
+          : null;
+      if (!target) return false;
+      if (target.reservedBy && target.reservedBy !== unit.id) {
+        if (!priority) return false;
+        const other = [state.player, ...state.ais, ...(state.npcs || [])].find((candidate) => candidate?.id === target.reservedBy);
+        if (other?.action?.type === "scavenge" && other.action.targetId === action.targetId) other.action = null;
+      }
+      target.reservedBy = unit.id;
+      return true;
+    }
+
+    function releaseScavengeTarget(unit, action) {
+      if (!unit || action?.type !== "scavenge") return;
+      const target = action.targetKind === "container"
+        ? state.containers.find((container) => container.id === action.targetId)
+        : ["floor", "containerItem"].includes(action.targetKind)
+          ? state.lootRegistry.find((item) => item.serial === action.targetId)
+          : null;
+      if (target?.reservedBy === unit.id) delete target.reservedBy;
+    }
+
     function getScavengeTargetsAt(x, y, viewerId = "P") {
       const floorItems = state.lootRegistry
-        .filter((item) => item.holder === "GROUND" && item.locationType === "FLOOR" && item.x === x && item.y === y)
+        .filter((item) => item.holder === "GROUND" && item.locationType === "FLOOR" && item.x === x && item.y === y && (!item.reservedBy || item.reservedBy === viewerId || viewerId === "P"))
         .map((item) => ({ kind: "floor", id: item.serial, name: item.name, item }));
       const viewer = viewerId === "P" ? state.player : state.ais.find((ai) => ai.id === viewerId) || state.npcs.find((npc) => npc.id === viewerId);
       const canSeeTile = viewerId === "P"
@@ -1636,7 +1403,7 @@
         const knowsContents = container.opened && ((container.revealedTo || []).includes(viewerId) || canSeeTile);
         const contents = knowsContents
           ? (container.itemSerials || [])
-              .map((serial) => state.lootRegistry.find((item) => item.serial === serial && item.holder === "GROUND"))
+              .map((serial) => state.lootRegistry.find((item) => item.serial === serial && item.holder === "GROUND" && (!item.reservedBy || item.reservedBy === viewerId || viewerId === "P")))
               .filter(Boolean)
               .map((item) => ({ id: item.serial, name: item.name, containerId: container.id, item }))
           : [];
@@ -1648,11 +1415,12 @@
     function resolveScavengeAction(unit, action) {
       let item = null;
       if (action.targetKind === "floor") {
-        item = state.lootRegistry.find((candidate) => candidate.serial === action.targetId && candidate.locationType === "FLOOR" && candidate.holder === "GROUND" && candidate.x === unit.x && candidate.y === unit.y);
+        item = state.lootRegistry.find((candidate) => candidate.serial === action.targetId && candidate.locationType === "FLOOR" && candidate.holder === "GROUND" && candidate.x === unit.x && candidate.y === unit.y && (!candidate.reservedBy || candidate.reservedBy === unit.id));
       } else if (action.targetKind === "container") {
         const container = state.containers.find((candidate) => candidate.id === action.targetId && candidate.x === unit.x && candidate.y === unit.y && !candidate.opened);
-        if (container) {
+        if (container && (!container.reservedBy || container.reservedBy === unit.id)) {
           container.opened = true;
+          delete container.reservedBy;
           container.revealedTo = container.revealedTo || [];
           if (!container.revealedTo.includes(unit.id)) container.revealedTo.push(unit.id);
           if (unit.id === "P") state.selectedTileObject = null;
@@ -1664,7 +1432,9 @@
             logWorld(`🗄️ ${unit.name || unit.id} searched a container beyond your sight.`, "effect");
           } else {
             const contentsText = contents.map((candidate) => candidate.name).join(", ") || "empty";
-            logWorld(`🗄️ ${unit.name || unit.id} searched ${container.name}. Contents revealed: <b>${contentsText}</b>. Select which item to take.`, contents.length ? "loot" : "effect");
+            const message = `🗄️ ${unit.name || unit.id} searched ${container.name}. Contents revealed: <b>${contentsText}</b>. Select which item to take.`;
+            if (unit.id === "P") logPlayer(message, contents.length ? "loot" : "effect");
+            else logWorld(message, contents.length ? "loot" : "effect");
           }
           return false;
         }
@@ -1674,35 +1444,51 @@
           ? isPlayerTileVisible(unit.x, unit.y)
           : !!container && isAITileVisible(unit, container.x, container.y);
         const canTake = container && ((container.revealedTo || []).includes(unit.id) || canSeeContents);
-        if (canTake) item = state.lootRegistry.find((candidate) => candidate.serial === action.targetId && candidate.containerId === container.id && candidate.holder === "GROUND");
+        if (canTake) item = state.lootRegistry.find((candidate) => candidate.serial === action.targetId && candidate.containerId === container.id && candidate.holder === "GROUND" && (!candidate.reservedBy || candidate.reservedBy === unit.id));
       }
       if (!item) {
-        logWorld(unit.id === "P" || isPlayerTileVisible(unit.x, unit.y)
+        releaseScavengeTarget(unit, action);
+        const message = unit.id === "P" || isPlayerTileVisible(unit.x, unit.y)
           ? `🔍 ${unit.name || unit.id} searched, but there was no loot left at (${unit.x},${unit.y}).`
-          : "🔍 An AI searched beyond your sight and found nothing.");
+          : "🔍 An AI searched beyond your sight and found nothing.";
+        if (unit.id === "P") logPlayer(message);
+        else logWorld(message);
         return false;
       }
+      delete item.reservedBy;
       if (!addInventoryItemToUnit(unit, item)) {
-        logWorld(unit.id === "P" || isPlayerTileVisible(unit.x, unit.y)
+        releaseScavengeTarget(unit, action);
+        const message = unit.id === "P" || isPlayerTileVisible(unit.x, unit.y)
           ? `🔍 ${unit.name || unit.id} could not add ${item.name} to inventory.`
-          : "🔍 An AI could not carry a found item beyond your sight.");
+          : "🔍 An AI could not carry a found item beyond your sight.";
+        if (unit.id === "P") logPlayer(message);
+        else logWorld(message);
         return false;
+      }
+      // Remove the looted item serial from its container so it never leaves a ghost entry
+      if (action.targetKind === "containerItem" && action.containerId) {
+        const container = state.containers.find((candidate) => candidate.id === action.containerId);
+        if (container && Array.isArray(container.itemSerials)) {
+          container.itemSerials = container.itemSerials.filter((serial) => serial !== item.serial);
+        }
+        delete item.containerId;
       }
       if (unit.id === "P") state.selectedTileObject = null;
       const itemText = unit.id === "P" || isPlayerTileVisible(unit.x, unit.y) ? `<b>${item.name}</b> (${item.serial})` : "an unidentified item";
       const sourceText = action.targetKind === "containerItem" ? "took from a container" : "scavenged from the floor";
-      logWorld(unit.id === "P" || isPlayerTileVisible(unit.x, unit.y)
+      const message = unit.id === "P" || isPlayerTileVisible(unit.x, unit.y)
         ? `🔍 ${unit.name || unit.id} ${sourceText} and found ${itemText}.`
-        : "🔍 An AI found an unidentified item beyond your sight.", "loot");
+        : "🔍 An AI found an unidentified item beyond your sight.";
+      if (unit.id === "P") logPlayer(message, "loot");
+      else logWorld(message, "loot");
       return true;
     }
+
 
     function isPlayerTileVisible(x, y) {
       if (!state.fogEnabled || (x === state.player.x && y === state.player.y)) return true;
       return gridDistance(state.player.x, state.player.y, x, y) <= getPlayerVisionRadius() && state.scoutedTiles.has(`${x},${y}`);
     }
-
-    const TILE_TRAITS = ["Forest", "Old House", "Factory", "Ruin", "Warehouse", "Road", "Rocky Ground", "Open Field"];
 
     function getTileTrait(x, y) {
       return state.tileTraits?.[`${x},${y}`] || "Unknown Ground";
@@ -1721,7 +1507,7 @@
     // =========================================================================
     function renderAll() {
       document.getElementById("turnBadge").textContent = `WORLD ${Math.floor((state.elapsedPoints || 0) / 256) + 1}`;
-      const dirArrow = state.weather.dir === 1 ? "→ E" : "← W";
+      const dirArrow = state.weather.dir === -1 ? "↑ N" : "↓ S";
       document.getElementById("weatherBadge").textContent = `🌧️ RAIN ×2 point cost (${state.weather.tiles.length} tiles) ${dirArrow}`;
       document.getElementById("phaseText").textContent = state.gameOver
         ? "GAME OVER"
@@ -1733,8 +1519,6 @@
 
       renderMap();
       renderPlayerStats();
-      renderAIList();
-      renderRegistry();
 
       document.getElementById("btnWait").disabled = state.inBattle || state.gameOver || state.paused || hasActiveStandoff("P") || !!state.player.action;
       if (state.battle) document.getElementById("btnBattleReveal").disabled = state.paused || state.battle.resolving || !state.battle.playerChoice;
@@ -1750,8 +1534,11 @@
       document.getElementById("cancelActionConfirm").classList.toggle("hidden", !state.cancelConfirmationOpen);
       const spentPoints = action && actionCost ? Math.max(0, actionCost - action.remaining) : 0;
       document.getElementById("cancelActionConfirmText").textContent = `World paused for confirmation. Canceling loses the ${spentPoints} points already spent.`;
+      document.getElementById("gameOverPanel").classList.toggle("hidden", !state.gameOver);
       const pauseButton = document.getElementById("btnPause");
-      pauseButton.textContent = state.paused ? "▶ Play" : "⏸ Pause";
+      const awaitingEncounterChoice = state.standoffs?.some((encounter) => encounter.awaitingPlayerDecision && encounter.participants.includes("P"));
+      pauseButton.textContent = awaitingEncounterChoice ? "⏸ Decision required" : state.paused ? "▶ Play" : "⏸ Pause";
+      pauseButton.disabled = !!awaitingEncounterChoice;
       pauseButton.setAttribute("aria-pressed", String(state.paused));
       renderTileOccupants();
       renderEncounterPanel();
@@ -1772,26 +1559,38 @@
           const tile = document.createElement("div");
           tile.className = "tile";
           tile.addEventListener("click", () => inspectTile(x, y));
-          const inspected = state.inspectedTile || { x: state.player.x, y: state.player.y };
-          if (inspected.x === x && inspected.y === y) tile.classList.add("tile-inspected");
+          const inspected = state.inspectedTile;
+          if (inspected?.x === x && inspected.y === y && (state.player.x !== x || state.player.y !== y)) tile.classList.add("tile-inspected");
 
           const dist = gridDistance(state.player.x, state.player.y, x, y);
           const isVisible = isPlayerTileVisible(x, y);
           const isExplored = !state.fogEnabled || state.explored.has(`${x},${y}`);
+          const terrainKey = state.terrain?.[`${x},${y}`] || "DIRT";
+          const terrain = TERRAIN_LIB[terrainKey] || TERRAIN_LIB.DIRT;
+          const region = getRegionAt(x, y);
+
           tile.setAttribute("role", "button");
           tile.setAttribute("aria-label", `Inspect tile ${x}, ${y}`);
-          tile.title = isVisible ? `Inspect occupants at (${x},${y})` : `Inspect tile (${x},${y}); contents hidden by fog`;
           const inRain = isTileInRain(x, y);
+          const inRadiation = isRadiationTile(x, y);
+          tile.title = isVisible
+            ? `${terrain.name} · ${region?.name || "Unknown Region"}${inRadiation ? " · RADIATION: mask required" : ""} (${x},${y}) — Inspect occupants`
+            : `Inspect tile (${x},${y}); contents hidden by fog`;
 
           if (!isExplored) {
             tile.classList.add("fog-unexplored");
-          } else if (!isVisible) {
-            tile.classList.add("fog-explored");
+            tile.style.backgroundPosition = tilesetPos(TERRAIN_LIB.FOG.col, TERRAIN_LIB.FOG.row);
+          } else {
+            tile.style.backgroundPosition = tilesetPos(terrain.col, terrain.row);
+            if (!isVisible) {
+              tile.classList.add("fog-explored");
+            }
           }
 
           if (inRain && isExplored) {
             tile.classList.add("in-rain");
           }
+          if (inRadiation && isExplored) tile.classList.add("in-radiation");
 
           const isPlayer = state.player.alive && state.player.x === x && state.player.y === y;
           const aiHere = getAliveAIAt(x, y);
@@ -1800,9 +1599,7 @@
           const isValidMove = validNeighbors.some((n) => n.x === x && n.y === y);
 
           if (isPlayer) tile.classList.add("player-here");
-          if (isValidMove && state.explored.has(`${x},${y}`) && !state.inBattle && !state.gameOver) {
-            tile.classList.add(aiHere && isVisible ? "attack-valid" : "move-valid");
-          }
+          if (isValidMove && aiHere && isVisible && !state.inBattle && !state.gameOver) tile.classList.add("attack-valid");
 
           let inner = `<span class="coord">${x},${y}</span>`;
           if (state.campfire.x === x && state.campfire.y === y) inner += `<span class="campfire-marker" title="Known Campfire Node">🔥</span>`;
@@ -1810,14 +1607,15 @@
           if (inRain && isExplored) {
             inner += `<span class="rain-badge" title="Rain: ×2 action time, -3% DMG">🌧️</span>`;
           }
+          if (inRadiation && isExplored) inner += `<span class="radiation-badge" title="Radiation zone: anti-radiation mask required">☢</span>`;
 
           if (isPlayer) {
-            inner += `<div class="unit-chip unit-player">P</div><span class="tile-sub">${state.player.hp}HP</span>`;
+            inner += `<div class="unit-chip unit-player${state.player.facing === "left" ? " facing-left" : ""}" role="img" aria-label="Player" style="background-position:${tilesetPos(0, 1)}"></div><span class="tile-sub">${state.player.hp}HP</span>`;
           }
           if (aiHere && isVisible) {
-            inner += `<div class="unit-chip unit-ai" title="${aiHere.faction} faction">${aiHere.id.replace("AI-", "A")}</div><span class="tile-sub"><span class="faction-marker faction-${aiHere.faction}" title="${aiHere.faction} faction"></span>${aiHere.faction}</span>`;
+            inner += `<div class="unit-chip unit-ai${aiHere.facing === "left" ? " facing-left" : ""}" role="img" aria-label="${aiHere.id}" title="${aiHere.faction} faction" style="background-position:${tilesetPos(0, 1)}"></div><span class="tile-sub"><span class="faction-marker faction-${aiHere.faction}" title="${aiHere.faction} faction"></span>${aiHere.faction}</span>`;
           }
-          if (npcHere && isVisible) inner += `<div class="unit-chip unit-neutral" title="Neutral trader">N</div><span class="tile-sub"><span class="faction-marker faction-NEUTRAL"></span>Trader</span>`;
+          if (npcHere && isVisible) inner += `<div class="unit-chip unit-neutral${npcHere.facing === "left" ? " facing-left" : ""}" role="img" aria-label="Neutral trader" title="Neutral trader" style="background-position:${tilesetPos(0, 1)}"></div><span class="tile-sub"><span class="faction-marker faction-NEUTRAL"></span>Trader</span>`;
 
           tile.innerHTML = inner;
           rowDiv.appendChild(tile);
@@ -1826,6 +1624,7 @@
         board.appendChild(rowDiv);
       }
     }
+
 
     function renderPlayerStats() {
       const p = state.player;
@@ -1939,7 +1738,6 @@
       document.getElementById("btnBattleReveal").classList.remove("hidden");
       document.getElementById("btnBattleReveal").disabled = true;
       document.getElementById("btnBattleContinue").classList.add("hidden");
-      document.getElementById("btnGameOverRestart").classList.add("hidden");
 
       resetBattleCards();
       updateBattleUI();
@@ -2114,23 +1912,23 @@
         b.enemy.alive = !enemyKnockedOut;
         const winner = playerKnockedOut && enemyKnockedOut ? null : playerKnockedOut ? b.enemy : state.player;
         const loser = winner === state.player ? b.enemy : winner === b.enemy ? state.player : null;
-        if (winner && loser && loser.loot.length) {
-          const transferred = loser.loot.map((item) => item.serial).join(", ");
-          for (const item of [...loser.loot]) {
-            removeInventoryItemFromUnit(loser, item.serial);
-            addInventoryItemToUnit(winner, item);
-          }
-          logBattle(`🎁 ${winner.name} claimed ${transferred}.`, "loot");
+        if (loser) {
+          createCorpseContainer(loser);
+        } else if (playerKnockedOut && enemyKnockedOut) {
+          createCorpseContainer(state.player);
+          createCorpseContainer(b.enemy);
         }
 
         if (playerKnockedOut) {
           state.gameOver = true;
           document.getElementById("battlePhaseBanner").textContent = `DEFEAT — ${b.enemy.id} won after ${b.clash} round(s).`;
-          logWorld(`💀 GAME OVER — Player was defeated by <b>${b.enemy.id}</b>.`, "battle");
-          document.getElementById("btnGameOverRestart").classList.remove("hidden");
+          logPlayer(`💀 GAME OVER — Player was defeated by <b>${b.enemy.id}</b>.`, "battle");
+          document.getElementById("battleModal").classList.remove("open");
+          state.inBattle = false;
+          state.battle = null;
         } else {
           document.getElementById("battlePhaseBanner").textContent = `VICTORY — ${b.enemy.id} reached 0 HP after ${b.clash} round(s)!`;
-          logWorld(`🏆 Player defeated <b>${b.enemy.id}</b>!`, "win");
+          logPlayer(`🏆 Player defeated <b>${b.enemy.id}</b>!`, "win");
           document.getElementById("btnBattleContinue").classList.remove("hidden");
         }
         document.getElementById("btnBattleReveal").classList.add("hidden");
@@ -2167,9 +1965,10 @@
       // Check if all AI defeated
       const aliveAIs = state.ais.filter((a) => a.alive);
       if (aliveAIs.length === 0) {
-        logWorld(`🎉 ALL AI UNITS DEFEATED! Panalo ka sa world seed <b>${state.seed}</b>!`, "win");
+        logPlayer(`🎉 ALL AI UNITS DEFEATED! Panalo ka sa world seed <b>${state.seed}</b>!`, "win");
       }
 
+      queueNextPlayerEncounter();
       renderAll();
     }
 
@@ -2179,8 +1978,73 @@
       initWorld(nextSeed);
     }
 
+    function centerMapOnPlayer() {
+      const wrapper = document.querySelector(".map-wrapper");
+      const board = document.getElementById("gridBoard");
+      const playerTile = board.children[state.player.y]?.children[state.player.x];
+      if (!wrapper || !playerTile) return;
+
+      const viewport = wrapper.getBoundingClientRect();
+      const tile = playerTile.getBoundingClientRect();
+      const centerX = viewport.left + wrapper.clientLeft + wrapper.clientWidth / 2;
+      const centerY = viewport.top + wrapper.clientTop + wrapper.clientHeight / 2;
+      wrapper.scrollLeft += tile.left + tile.width / 2 - centerX;
+      wrapper.scrollTop += tile.top + tile.height / 2 - centerY;
+    }
+
+    function enableMapDragging() {
+      const wrapper = document.querySelector(".map-wrapper");
+      let drag = null;
+      let suppressClick = false;
+
+      wrapper.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        drag = {
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          scrollLeft: wrapper.scrollLeft,
+          scrollTop: wrapper.scrollTop,
+          moved: false
+        };
+        wrapper.setPointerCapture(event.pointerId);
+      });
+
+      wrapper.addEventListener("pointermove", (event) => {
+        if (!drag || event.pointerId !== drag.pointerId) return;
+        const deltaX = event.clientX - drag.startX;
+        const deltaY = event.clientY - drag.startY;
+        if (Math.abs(deltaX) > 4 || Math.abs(deltaY) > 4) {
+          drag.moved = true;
+          wrapper.classList.add("is-dragging");
+        }
+        if (drag.moved) {
+          wrapper.scrollLeft = drag.scrollLeft - deltaX;
+          wrapper.scrollTop = drag.scrollTop - deltaY;
+        }
+      });
+
+      const finishDrag = (event) => {
+        if (!drag || event.pointerId !== drag.pointerId) return;
+        suppressClick = event.type === "pointerup" && drag.moved;
+        drag = null;
+        wrapper.classList.remove("is-dragging");
+        if (wrapper.hasPointerCapture(event.pointerId)) wrapper.releasePointerCapture(event.pointerId);
+      };
+
+      wrapper.addEventListener("pointerup", finishDrag);
+      wrapper.addEventListener("pointercancel", finishDrag);
+      wrapper.addEventListener("click", (event) => {
+        if (!suppressClick) return;
+        suppressClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }, true);
+    }
+
     // Boot
     initWorld("MAP-9042");
+    enableMapDragging();
     startMovementClock();
   </script>
 </body>

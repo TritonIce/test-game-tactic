@@ -1,7 +1,7 @@
 // Shared inventory, equipment slots, and trade condition helpers.
 const INVENTORY_SLOT_ORDER = [
   ["rightArm", "Right arm"], ["leftArm", "Left arm"],
-  ["head", "Head"], ["shirt", "Shirt"], ["pants", "Pants"],
+  ["head", "Head"], ["face", "Face mask"], ["shirt", "Shirt"], ["pants", "Pants"],
   ["shoes", "Shoes"], ["gloves", "Gloves"], ["backpack", "Backpack"]
 ];
 
@@ -10,7 +10,7 @@ function initializeUnitInventory(unit) {
   if (!Array.isArray(unit.loot)) unit.loot = [];
   if (!unit.inventory) unit.inventory = {};
   unit.inventory.slots = {
-    rightArm: null, leftArm: null, head: null, shirt: null,
+    rightArm: null, leftArm: null, head: null, face: null, shirt: null,
     pants: null, shoes: null, gloves: null, backpack: null,
     ...(unit.inventory.slots || {})
   };
@@ -52,6 +52,10 @@ function getEquippedItems(unit) {
 
 function getEquippedCombatItems(unit) {
   return getEquippedItems(unit).filter((item) => ["weapon", "shield"].includes(getInventoryCategory(item)));
+}
+
+function hasRadiationMask(unit) {
+  return getEquippedItems(unit).some((item) => (item.tags || []).includes("antiRadiation"));
 }
 
 function isInventoryItemEquipped(unit, item) {
@@ -146,9 +150,9 @@ function equipPlayerItem(serial) {
   const item = state.player.loot.find((candidate) => candidate.serial === serial);
   if (!item) return;
   if (!equipInventoryItem(state.player, item, { replace: true })) {
-    logWorld(`Could not equip ${item.name} in that slot.`, "effect");
+    logPlayer(`Could not equip ${item.name} in that slot.`, "effect");
   } else {
-    logWorld(`🧰 Equipped ${item.name}.`, "effect");
+    logPlayer(`🧰 Equipped ${item.name}.`, "effect");
   }
   renderAll();
 }
@@ -157,7 +161,7 @@ function unequipPlayerSlot(slot) {
   const item = getInventorySlotItem(state.player, slot);
   if (!item) return;
   clearInventoryItemFromSlots(state.player, item.serial);
-  logWorld(`🧰 Unequipped ${item.name}.`, "effect");
+  logPlayer(`🧰 Unequipped ${item.name}.`, "effect");
   renderAll();
 }
 

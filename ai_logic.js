@@ -95,7 +95,7 @@ function chooseAITradePlan(ai, trader) {
 function chooseAITraderWorldAction(trader) {
   const currentTargets = getScavengeTargetsAt(trader.x, trader.y, trader.id);
   if (trader.loot.length < 12) {
-    const unopened = currentTargets.find((target) => target.kind === "container" && !target.searched);
+    const unopened = currentTargets.find((target) => target.kind === "container" && !target.searched && (!target.container?.reservedBy || target.container.reservedBy === trader.id));
     if (unopened) return { type: "scavenge", targetKind: "container", targetId: unopened.id, targetName: unopened.name, remaining: SCAVENGE_COST };
     const available = [
       ...currentTargets.filter((target) => target.kind === "floor"),
@@ -108,6 +108,7 @@ function chooseAITraderWorldAction(trader) {
   }
 
   const neighbors = getNeighbors(trader.x, trader.y).filter((tile) => {
+    if (!hasRadiationMask(trader) && isAITileVisible(trader, tile.x, tile.y) && isRadiationTile(tile.x, tile.y)) return false;
     if (isAITileVisible(trader, tile.x, tile.y) && state.player.alive && state.player.x === tile.x && state.player.y === tile.y) return false;
     if (isAITileVisible(trader, tile.x, tile.y) && isNearLockedAIBattle(tile.x, tile.y)) return false;
     const ai = isAITileVisible(trader, tile.x, tile.y) ? getAliveAIAt(tile.x, tile.y) : null;
@@ -125,6 +126,7 @@ function startAITrade(ai, trader, plan) {
   if (ai.x !== trader.x || ai.y !== trader.y) return false;
   ai.action = { type: "trade", npcId: trader.id, targetSerial: plan.requestedSerial, offeredSerials: plan.offeredSerials, remaining: 15 };
   trader.tradingWith = ai.id;
+  releaseScavengeTarget(trader, trader.action);
   trader.action = null;
   logWorld(isPlayerTileVisible(ai.x, ai.y)
     ? `🤝 ${ai.id} began trading with ${trader.name}; seeking its best affordable weapon.`
@@ -218,6 +220,7 @@ function chooseAIWorldStep(ai) {
   const visibleEnemyIds = new Set(visibleEnemies.map((enemy) => enemy.id));
   const knownTiles = ai.exploredTiles || new Set([`${ai.x},${ai.y}`]);
   const neighbors = getNeighbors(ai.x, ai.y).filter((tile) => {
+    if (!hasRadiationMask(ai) && isAITileVisible(ai, tile.x, tile.y) && isRadiationTile(tile.x, tile.y)) return false;
     if (isAITileVisible(ai, tile.x, tile.y) && isNearLockedAIBattle(tile.x, tile.y)) return false;
     if (!isAITileVisible(ai, tile.x, tile.y)) return true;
     const occupant = getAliveAIAt(tile.x, tile.y);
@@ -280,7 +283,7 @@ function chooseAIWorldAction(ai) {
   }
   const currentTargets = getScavengeTargetsAt(ai.x, ai.y, ai.id);
   if (ai.loot.length < 8) {
-    const unopened = currentTargets.find((target) => target.kind === "container" && !target.searched);
+    const unopened = currentTargets.find((target) => target.kind === "container" && !target.searched && (!target.container?.reservedBy || target.container.reservedBy === ai.id));
     if (unopened) return { type: "scavenge", targetKind: "container", targetId: unopened.id, targetName: unopened.name, remaining: SCAVENGE_COST };
     const available = [
       ...currentTargets.filter((target) => target.kind === "floor").map((target) => ({ ...target, containerId: null })),
@@ -310,90 +313,3 @@ function runAIPhase() {
   advanceWorldPoints(30);
 }
 
-function startAIBattle(a, b) {
-  if (state.paused) return null;
-  if (state.aiBattles.some((battle) => [battle.a, battle.b].includes(a.id) || [battle.a, battle.b].includes(b.id))) return null;
-  b.x = a.x;
-  b.y = a.y;
-  const battle = { a: a.id, b: b.id, round: 0, maxRounds: 3 };
-  state.aiBattles.push(battle);
-  logWorld(isPlayerTileVisible(a.x, a.y)
-    ? `⚔️ ${a.id} (${a.faction}) encountered rival ${b.id} (${b.faction}); three-round autonomous battle started.`
-    : "⚔️ An autonomous faction battle started beyond your sight.", "battle");
-  return battle;
-}
-
-function resolveAIBattles(onlyBattles = null) {
-  const selected = onlyBattles ? new Set(onlyBattles) : null;
-  state.aiBattles = state.aiBattles.filter((battle) => {
-    if (selected && !selected.has(battle)) return true;
-    const a = state.ais.find((unit) => unit.id === battle.a);
-    const b = state.ais.find((unit) => unit.id === battle.b);
-    if (!a || !b || !a.alive || !b.alive) return false;
-    const observed = isPlayerTileVisible(a.x, a.y) && isPlayerTileVisible(b.x, b.y);
-    const aCard = chooseAICombatCard(a, b);
-    const bCard = chooseAICombatCard(b, a);
-    const inRain = isTileInRain(a.x, a.y) || isTileInRain(b.x, b.y);
-    const applyHit = (attacker, defender, attackerCard, defenderCard) => {
-      if (defenderCard.icon === "SHIELD") {
-        if (attackerCard.icon === "BLUE" && attackerCard.tags.includes("negateS")) {
-          if (observed) logWorld(`🔵 ${attacker.id}'s hammer negated ${defender.id}'s shield.`, "effect");
-        } else if (attackerCard.icon === "GREEN" && defenderCard.tags.includes("reflect")) {
-          const reflected = inRain ? Math.max(1, Math.round(attackerCard.damage * 0.97)) : attackerCard.damage;
-          attacker.hp = Math.max(0, attacker.hp - reflected);
-          if (observed) logWorld(`🪞 ${defender.id} reflected ${reflected} damage to ${attacker.id}.`, "shield");
-          return;
-        } else {
-          if (observed) logWorld(`🛡️ ${defender.id}'s shield blocked ${attacker.id}'s attack.`, "shield");
-          return;
-        }
-      }
-      const damage = inRain ? Math.max(1, Math.round(attackerCard.damage * 0.97)) : attackerCard.damage;
-      defender.hp = Math.max(0, defender.hp - damage);
-    };
-    const strikes = [
-      [a, b, aCard, bCard], [b, a, bCard, aCard]
-    ].sort((x, y) => (x[2].icon === "RED" ? 0 : x[2].icon === "GREEN" ? 1 : 2) - (y[2].icon === "RED" ? 0 : y[2].icon === "GREEN" ? 1 : 2));
-    for (const [attacker, defender, attackerCard, defenderCard] of strikes) {
-      if (attackerCard.icon !== "SHIELD" && attacker.hp > 0) applyHit(attacker, defender, attackerCard, defenderCard);
-    }
-    battle.round += 1;
-    logWorld(observed
-      ? `⚔️ Seeded faction battle round ${battle.round}/3: ${a.id} played ${aCard.name}, ${b.id} played ${bCard.name}. HP: ${a.id} ${a.hp}, ${b.id} ${b.hp}.`
-      : "⚔️ A faction battle round ended beyond your sight.", "battle");
-
-    const knockedOut = a.hp <= 0 || b.hp <= 0;
-    const finished = knockedOut || battle.round >= battle.maxRounds;
-    if (!finished) return true;
-    const winner = a.hp > b.hp ? a : b.hp > a.hp ? b : null;
-    if (knockedOut && winner) {
-      const loser = winner === a ? b : a;
-      loser.alive = false;
-      if (loser.loot.length) {
-        for (const item of [...loser.loot]) {
-          removeInventoryItemFromUnit(loser, item.serial);
-          addInventoryItemToUnit(winner, item);
-        }
-        logWorld(observed ? `🏆 ${winner.id} defeated ${loser.id} and claimed their loot.` : "🏆 A faction battle ended beyond your sight; the winner claimed the loot.", "win");
-      } else {
-        logWorld(observed ? `🏆 ${winner.id} defeated ${loser.id}.` : "🏆 A faction battle ended beyond your sight.", "win");
-      }
-    } else if (knockedOut) {
-      a.alive = false;
-      b.alive = false;
-      logWorld(observed ? `⚔️ ${a.id} and ${b.id} knocked each other out.` : "⚔️ A faction battle ended beyond your sight.", "battle");
-    } else if (winner) {
-      logWorld(observed ? `⚖️ ${winner.id} won the three-round encounter by HP; both units survived.` : "⚖️ A three-round faction battle ended beyond your sight; both units survived.", "battle");
-    } else {
-      logWorld(observed ? `⚖️ ${a.id} and ${b.id} drew after three rounds; both survived.` : "⚖️ A three-round faction battle ended beyond your sight; both units survived.", "battle");
-    }
-    if (!knockedOut) {
-      logWorld(observed
-        ? `⏸️ Three-round batch complete. ${a.id} and ${b.id} stay together for a 30-point standoff before choosing again.`
-        : "⏸️ A three-round faction battle ended; a standoff is underway beyond your sight.", "battle");
-      createStandoff(a.id, b.id);
-      return false;
-    }
-    return false;
-  });
-}

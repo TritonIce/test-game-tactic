@@ -6,9 +6,8 @@ const WAIT_COST = 100;
 const POINTS_PER_TICK = 1;
 const POINT_TICK_MS = 100;
 
-function isActionSlowedByRain(unit, action) {
-  return isTileInRain(unit.x, unit.y) ||
-    (Number.isFinite(action?.x) && Number.isFinite(action?.y) && isTileInRain(action.x, action.y));
+function isActionSlowedByRain(unit) {
+  return isTileInRain(unit.x, unit.y);
 }
 
 function startMovementClock() {
@@ -17,9 +16,10 @@ function startMovementClock() {
 }
 
 function advanceWorldPoints(points = POINTS_PER_TICK) {
-  if (!state || !state.player || state.gameOver || state.paused) return;
+  if (!state || !state.player || state.paused || (state.gameOver && state.player.alive)) return;
   state.elapsedPoints = (state.elapsedPoints || 0) + points;
-  const action = state.player.action;
+  advanceCorpseDecay(points);
+  const action = state.gameOver ? null : state.player.action;
   if (action) {
     action.remaining = Math.max(0, action.remaining - points * (isActionSlowedByRain(state.player, action) ? 0.5 : 1));
     if (action.remaining === 0) completePlayerAction(action);
@@ -40,9 +40,15 @@ function completePlayerAction(action) {
   if (action.type === "scout") {
     state.explored.add(`${action.x},${action.y}`);
     state.scoutedTiles.add(`${action.x},${action.y}`);
-    logWorld(`🔭 Scouted (${action.x},${action.y}); tile revealed.`);
+    logPlayer(`🔭 Scouted (${action.x},${action.y}); tile revealed.`);
   } else if (action.type === "move") {
     if (!state.explored.has(`${action.x},${action.y}`) || !isAdjacent(state.player.x, state.player.y, action.x, action.y)) return;
+    if (!canUnitEnterTile(state.player, action.x, action.y)) {
+      logPlayer("☢ Radiation blocks the way. Equip an anti-radiation mask to enter.", "effect");
+      renderAll();
+      return;
+    }
+    state.player.facing = getFacingFromMovement(state.player.x, state.player.y, action.x, action.y);
     state.player.x = action.x;
     state.player.y = action.y;
     state.player.hidden = false;
@@ -52,23 +58,28 @@ function completePlayerAction(action) {
     updateFogOfWar();
     const target = getAliveAIAt(action.x, action.y);
     if (target) createStandoff("P", target.id);
-    else logWorld(`Player moved to (${action.x},${action.y}).`);
+    else {
+      logPlayer(`Player moved to (${action.x},${action.y}).`);
+      queueNextPlayerEncounter();
+    }
   } else if (action.type === "scavenge") {
     resolveScavengeAction(state.player, action);
   } else if (action.type === "wait") {
     state.player.restTurns = (state.player.restTurns || 0) + 1;
     if (state.player.restTurns % 2 === 0 && state.player.hp < state.player.maxHp) {
       state.player.hp += 1;
-      logWorld("🩹 Player recovered +1 HP while waiting.", "effect");
+      logPlayer("🩹 Player recovered +1 HP while waiting.", "effect");
     }
   }
 }
 
 function advanceAIMovement(points) {
+  if (state.inBattle || hasActiveStandoff("P")) return;
   for (const ai of state.ais) {
     if (!ai.alive || hasActiveStandoff(ai.id) || state.aiBattles.some((b) => b.a === ai.id || b.b === ai.id) || (state.battle && state.battle.enemy.id === ai.id)) continue;
     if (!ai.action) {
       ai.action = chooseAIWorldAction(ai);
+      if (ai.action?.type === "scavenge" && !reserveScavengeTarget(ai, ai.action)) ai.action = null;
       if (ai.action?.type === "scout") logWorld(isPlayerTileVisible(ai.action.x, ai.action.y)
         ? `🔭 ${ai.id} started scouting (${ai.action.x},${ai.action.y}) · ${ai.action.remaining} points.`
         : `🔭 ${ai.id} started scouting beyond your sight.`);
@@ -113,6 +124,15 @@ function advanceAIMovement(points) {
     }
     if (action.type === "move") {
       if (!isAdjacent(ai.x, ai.y, action.x, action.y)) continue;
+      if (!canUnitEnterTile(ai, action.x, action.y)) {
+        ai.exploredTiles.add(`${action.x},${action.y}`);
+        ai.scoutedTiles.add(`${action.x},${action.y}`);
+        logWorld(isPlayerTileVisible(action.x, action.y)
+          ? `☢ ${ai.id} found a radiation zone and cannot enter without a mask.`
+          : "☢ An AI found a radiation zone and stopped beyond your sight.");
+        continue;
+      }
+      ai.facing = getFacingFromMovement(ai.x, ai.y, action.x, action.y);
       ai.x = action.x;
       ai.y = action.y;
       ai.hidden = false;
@@ -149,6 +169,7 @@ function advanceTraderMovement(points) {
     }
     if (!trader.action) {
       trader.action = chooseAITraderWorldAction(trader);
+      if (trader.action?.type === "scavenge" && !reserveScavengeTarget(trader, trader.action)) trader.action = null;
       if (trader.action?.type === "scout") logWorld(isPlayerTileVisible(trader.action.x, trader.action.y)
         ? `🔭 ${trader.name} scouted (${trader.action.x},${trader.action.y}).`
         : `🔭 ${trader.name} scouted beyond your sight.`, "effect");
@@ -172,6 +193,8 @@ function advanceTraderMovement(points) {
       continue;
     }
     if (action.type === "move" && isAdjacent(trader.x, trader.y, action.x, action.y)) {
+      if (!canUnitEnterTile(trader, action.x, action.y)) continue;
+      trader.facing = getFacingFromMovement(trader.x, trader.y, action.x, action.y);
       trader.x = action.x;
       trader.y = action.y;
       trader.exploredTiles.add(`${trader.x},${trader.y}`);
@@ -189,6 +212,7 @@ function advanceTraderMovement(points) {
 }
 
 function advanceAIBattlesByPoints(points) {
+  if (state.inBattle) return;
   state.aiBattlePointBank = (state.aiBattlePointBank || 0) + points;
   while (state.aiBattlePointBank >= 10) {
     state.aiBattlePointBank -= 10;
@@ -198,8 +222,9 @@ function advanceAIBattlesByPoints(points) {
 
 function toggleWorldPause() {
   if (state.cancelConfirmationOpen || state.tradeSession) return;
+  if (state.standoffs?.some((encounter) => encounter.awaitingPlayerDecision && encounter.participants.includes("P"))) return;
   state.paused = !state.paused;
-  logWorld(state.paused ? "⏸️ World paused. Point countdowns and world events are stopped." : "▶️ World resumed.", "effect");
+  logPlayer(state.paused ? "⏸️ World paused. Point countdowns and world events are stopped." : "▶️ World resumed.", "effect");
   renderAll();
 }
 
@@ -223,6 +248,67 @@ function hasActiveStandoff(unitId) {
   return (state.standoffs || []).some((encounter) => !encounter.resolved && encounter.participants.includes(unitId));
 }
 
+function createCorpseContainer(unit) {
+  if (!unit) return null;
+  const existing = (state.containers || []).find((container) => container.corpse && container.unitId === unit.id);
+  if (existing) return existing;
+
+  const corpse = {
+    id: `CORPSE-${unit.id}-${state.elapsedPoints || 0}`,
+    name: `Body of ${unit.name || unit.id}`,
+    x: unit.x,
+    y: unit.y,
+    opened: false,
+    revealedTo: [],
+    itemSerials: [],
+    corpse: true,
+    unitId: unit.id,
+    decayRemaining: 5000,
+    createdAtPoint: state.elapsedPoints || 0
+  };
+  for (const item of [...(unit.loot || [])]) {
+    removeInventoryItemFromUnit(unit, item.serial);
+    item.holder = "GROUND";
+    item.locationType = "CONTAINER";
+    item.containerId = corpse.id;
+    item.x = corpse.x;
+    item.y = corpse.y;
+    corpse.itemSerials.push(item.serial);
+  }
+  state.containers.push(corpse);
+  const corpseMessage = isPlayerTileVisible(corpse.x, corpse.y)
+    ? `☠️ ${corpse.name} was left on (${corpse.x},${corpse.y}) as a searchable body.`
+    : "☠️ A body was left behind beyond your sight.";
+  if (unit.id === "P") logPlayer(corpseMessage, "effect");
+  else logWorld(corpseMessage, "effect");
+  return corpse;
+}
+
+function advanceCorpseDecay(points) {
+  const expired = [];
+  for (const corpse of state.containers || []) {
+    if (!corpse.corpse) continue;
+    corpse.decayRemaining = Math.max(0, (corpse.decayRemaining ?? 5000) - points);
+    if (corpse.decayRemaining === 0) expired.push(corpse);
+  }
+  for (const corpse of expired) {
+    let droppedItems = 0;
+    for (const serial of corpse.itemSerials || []) {
+      const item = state.lootRegistry.find((candidate) => candidate.serial === serial && candidate.holder === "GROUND" && candidate.containerId === corpse.id);
+      if (!item) continue;
+      item.locationType = "FLOOR";
+      item.containerId = null;
+      item.x = corpse.x;
+      item.y = corpse.y;
+      droppedItems += 1;
+    }
+    state.containers = state.containers.filter((container) => container !== corpse);
+    if (corpse.unitId === "P") {
+      logPlayer(`🦴 Your body decayed after 5,000 points${droppedItems ? `; ${droppedItems} remaining item(s) fell to the floor` : ""}.`, "effect");
+    }
+  }
+}
+
 function createStandoff(firstId, secondId) {
   if (!firstId || !secondId || firstId === secondId) return null;
   const existing = (state.standoffs || []).find((encounter) =>
@@ -235,6 +321,7 @@ function createStandoff(firstId, secondId) {
   second.x = tile.x;
   second.y = tile.y;
   for (const unit of [first, second]) {
+    releaseScavengeTarget(unit, unit.action);
     if (unit.action?.type === "trade") {
       const trader = state.npcs.find((npc) => npc.id === unit.action.npcId);
       if (trader?.tradingWith === unit.id) trader.tradingWith = null;
@@ -245,15 +332,17 @@ function createStandoff(firstId, secondId) {
   const encounter = { participants: [firstId, secondId], x: tile.x, y: tile.y, remaining: 30, createdAtPoint: state.elapsedPoints || 0, ready: false, resolved: false };
   state.standoffs = state.standoffs || [];
   state.standoffs.push(encounter);
-  logWorld(isPlayerTileVisible(tile.x, tile.y)
+  const standoffMessage = isPlayerTileVisible(tile.x, tile.y)
     ? `👀 ${first.name || first.id} and ${second.name || second.id} share (${tile.x},${tile.y}). 30-point standoff before deciding.`
-    : "👀 A 30-point standoff began beyond your sight.", "battle");
+    : "👀 A 30-point standoff began beyond your sight.";
+  if (firstId === "P" || secondId === "P") logPlayer(standoffMessage, "battle");
+  else logWorld(standoffMessage, "battle");
   renderAll();
   return encounter;
 }
 
 function advanceStandoffs(points) {
-  if (!state.standoffs?.length) return;
+  if (state.inBattle || !state.standoffs?.length) return;
   for (const encounter of [...state.standoffs]) {
     if (encounter.resolved) continue;
     if (state.elapsedPoints <= encounter.createdAtPoint) continue;
@@ -263,7 +352,15 @@ function advanceStandoffs(points) {
     if (encounter.participants.includes("P")) {
       const enemyId = encounter.participants.find((id) => id !== "P");
       const enemy = state.ais.find((ai) => ai.id === enemyId && ai.alive);
-      if (enemy && !encounter.aiDecision) encounter.aiDecision = chooseAIStandoffIntent(enemy);
+      if (enemy && !encounter.aiDecision) {
+        encounter.aiDecision = chooseAIStandoffIntent(enemy);
+        if (encounter.aiDecision.action === "fight") {
+          encounter.awaitingPlayerDecision = true;
+          encounter.pausedByEncounter = true;
+          state.paused = true;
+          logPlayer(`⚔️ ${enemy.id} offered a fight. World paused until you choose Fight or Retreat.`, "battle");
+        }
+      }
       continue;
     }
     resolveAIStandoff(encounter);
@@ -278,18 +375,34 @@ function finishStandoff(encounter) {
   renderAll();
 }
 
+function queueNextPlayerEncounter(excludeId = null) {
+  if (state.inBattle || state.gameOver || !state.player.alive || hasActiveStandoff("P")) return null;
+  const waitingAI = state.ais.find((ai) => ai.alive && ai.id !== excludeId &&
+    ai.x === state.player.x && ai.y === state.player.y && !ai.hidden &&
+    ai.action?.type !== "move" && !hasActiveStandoff(ai.id) &&
+    !state.aiBattles.some((battle) => battle.a === ai.id || battle.b === ai.id));
+  return waitingAI ? createStandoff("P", waitingAI.id) : null;
+}
+
 function choosePlayerEncounter(choice) {
-  if (state.paused) return;
   const encounter = (state.standoffs || []).find((item) => item.participants.includes("P") && item.ready);
-  if (!encounter) return;
+  if (!encounter || (state.paused && !encounter.awaitingPlayerDecision)) return;
+  if (encounter.pausedByEncounter) state.paused = false;
+  encounter.awaitingPlayerDecision = false;
+  encounter.pausedByEncounter = false;
   const enemyId = encounter.participants.find((id) => id !== "P");
   const enemy = state.ais.find((ai) => ai.id === enemyId && ai.alive);
-  if (!enemy) return finishStandoff(encounter);
+  if (!enemy) {
+    finishStandoff(encounter);
+    queueNextPlayerEncounter();
+    return;
+  }
   if (choice === "fight") {
     if (encounter.aiDecision?.action !== "fight") {
       finishStandoff(encounter);
       commitAIStandoffIntent(enemy, encounter.aiDecision);
-      logWorld(`🤝 ${enemy.id} chose ${encounter.aiDecision?.action || "hide"}; walang battle dahil hindi pareho ang piniling fight.`, "effect");
+      logPlayer(`🤝 ${enemy.id} chose ${encounter.aiDecision?.action || "hide"}; walang battle dahil hindi pareho ang piniling fight.`, "effect");
+      queueNextPlayerEncounter(enemy.id);
       renderAll();
       return;
     }
@@ -299,24 +412,29 @@ function choosePlayerEncounter(choice) {
   }
   if (choice === "retreat") {
     const options = getNeighbors(state.player.x, state.player.y).filter((tile) =>
-      state.explored.has(`${tile.x},${tile.y}`) && !isTileOccupiedByOther(tile.x, tile.y, "P"));
+      state.explored.has(`${tile.x},${tile.y}`) && !isTileOccupiedByOther(tile.x, tile.y, "P") &&
+      canUnitEnterTile(state.player, tile.x, tile.y));
     const target = options.sort((a, b) => gridDistance(b.x, b.y, enemy.x, enemy.y) - gridDistance(a.x, a.y, enemy.x, enemy.y))[0];
     finishStandoff(encounter);
     if (target) state.player.action = { type: "move", x: target.x, y: target.y, remaining: MOVE_COST };
     else state.player.hidden = true;
-    logWorld(target ? `🏃 Player chose retreat; moving to (${target.x},${target.y}) for ${MOVE_COST} points.` : "🏃 No free adjacent tile; player hides in place.", "effect");
+    logPlayer(target ? `🏃 Player chose retreat; moving to (${target.x},${target.y}) for ${MOVE_COST} points.` : "🏃 No free adjacent tile; player hides in place.", "effect");
     commitAIStandoffIntent(enemy, encounter.aiDecision);
+    if (!target) queueNextPlayerEncounter(enemy.id);
     renderAll();
     return;
   }
   finishStandoff(encounter);
   state.player.hidden = true;
   commitAIStandoffIntent(enemy, encounter.aiDecision);
-  logWorld("🫥 Player chose hide and held position. Movement is available again.", "effect");
+  logPlayer("🫥 Player chose hide and held position. Movement is available again.", "effect");
+  queueNextPlayerEncounter(enemy.id);
+  renderAll();
 }
 
 function chooseAIStandoffIntent(ai) {
-  const freeTile = getNeighbors(ai.x, ai.y).find((tile) => !isTileOccupiedByOther(tile.x, tile.y, ai.id));
+  const freeTile = getNeighbors(ai.x, ai.y).find((tile) => !isTileOccupiedByOther(tile.x, tile.y, ai.id) &&
+    (hasRadiationMask(ai) || !isAITileVisible(ai, tile.x, tile.y) || !isRadiationTile(tile.x, tile.y)));
   if (ai.hp <= ai.maxHp * 0.35) return freeTile ? { action: "retreat", target: freeTile } : { action: "hide" };
   const profile = getAIProfile(ai);
   if (state.rng() < profile.aggression) return { action: "fight" };
@@ -359,7 +477,8 @@ function resolveAIStandoff(encounter) {
   const retreating = units.filter((unit, index) => !fight[index] && unit.id !== "P");
   if (retreating.length) {
     const unit = retreating[0];
-    const target = getNeighbors(unit.x, unit.y).find((tile) => !isTileOccupiedByOther(tile.x, tile.y, unit.id));
+    const target = getNeighbors(unit.x, unit.y).find((tile) => !isTileOccupiedByOther(tile.x, tile.y, unit.id) &&
+      (hasRadiationMask(unit) || !isAITileVisible(unit, tile.x, tile.y) || !isRadiationTile(tile.x, tile.y)));
     if (target) {
       unit.action = { type: "move", x: target.x, y: target.y, remaining: unit.moveCost || MOVE_COST };
       logWorld(isPlayerTileVisible(unit.x, unit.y)
