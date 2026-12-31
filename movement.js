@@ -25,6 +25,7 @@ function advanceWorldPoints(points = POINTS_PER_TICK) {
     if (action.remaining === 0) completePlayerAction(action);
   }
   advanceAIMovement(points);
+  advanceTraderMovement(points);
   advanceAIBattlesByPoints(points);
   advanceStandoffs(points);
   if (state.elapsedPoints % 100 === 0) {
@@ -68,10 +69,15 @@ function advanceAIMovement(points) {
     if (!ai.alive || hasActiveStandoff(ai.id) || state.aiBattles.some((b) => b.a === ai.id || b.b === ai.id) || (state.battle && state.battle.enemy.id === ai.id)) continue;
     if (!ai.action) {
       ai.action = chooseAIWorldAction(ai);
-      if (ai.action?.type === "scout") logWorld(`🔭 ${ai.id} started scouting (${ai.action.x},${ai.action.y}) · ${ai.action.remaining} points.`);
+      if (ai.action?.type === "scout") logWorld(isPlayerTileVisible(ai.action.x, ai.action.y)
+        ? `🔭 ${ai.id} started scouting (${ai.action.x},${ai.action.y}) · ${ai.action.remaining} points.`
+        : `🔭 ${ai.id} started scouting beyond your sight.`);
       else if (ai.action?.type === "scavenge") {
         const verb = ai.action.targetKind === "container" ? "searching" : ai.action.targetKind === "containerItem" ? "taking" : "scavenging";
-        logWorld(`🔍 ${ai.id} started ${verb} ${ai.action.targetName || "a tile item"} · ${ai.action.remaining} points.`);
+        const targetName = isPlayerTileVisible(ai.x, ai.y) ? ai.action.targetName || "a tile item" : "a tile item";
+        logWorld(isPlayerTileVisible(ai.x, ai.y)
+          ? `🔍 ${ai.id} started ${verb} ${targetName} · ${ai.action.remaining} points.`
+          : "🔍 An AI began searching beyond your sight.");
       }
     }
     if (!ai.action) continue;
@@ -82,7 +88,11 @@ function advanceAIMovement(points) {
     if (action.type === "scout") {
       ai.exploredTiles = ai.exploredTiles || new Set([`${ai.x},${ai.y}`]);
       ai.exploredTiles.add(`${action.x},${action.y}`);
-      logWorld(`🔭 ${ai.id} scouted adjacent tile (${action.x},${action.y}).`);
+      ai.scoutedTiles = ai.scoutedTiles || new Set([`${ai.x},${ai.y}`]);
+      ai.scoutedTiles.add(`${action.x},${action.y}`);
+      logWorld(isPlayerTileVisible(action.x, action.y)
+        ? `🔭 ${ai.id} scouted adjacent tile (${action.x},${action.y}).`
+        : `🔭 ${ai.id} scouted a tile beyond your sight.`);
       continue;
     }
     if (action.type === "scavenge") {
@@ -97,6 +107,10 @@ function advanceAIMovement(points) {
       }
       continue;
     }
+    if (action.type === "trade") {
+      resolveAITrade(ai, action);
+      continue;
+    }
     if (action.type === "move") {
       if (!isAdjacent(ai.x, ai.y, action.x, action.y)) continue;
       ai.x = action.x;
@@ -105,11 +119,71 @@ function advanceAIMovement(points) {
       ai.exploredTiles = ai.exploredTiles || new Set();
       ai.exploredTiles.add(`${ai.x},${ai.y}`);
       ai.restTurns = 0;
-      logWorld(`🤖 ${ai.id} moved to scouted tile (${ai.x},${ai.y}).`);
+      logWorld(isPlayerTileVisible(ai.x, ai.y)
+        ? `🤖 ${ai.id} moved to (${ai.x},${ai.y}).`
+        : `🤖 ${ai.id} moved beyond your sight.`);
+      const trader = getAliveNPCAt(ai.x, ai.y);
+      if (state.player.alive && state.player.x === ai.x && state.player.y === ai.y) {
+        createStandoff("P", ai.id);
+        continue;
+      }
+      if (trader) {
+        const plan = chooseAITradePlan(ai, trader);
+        if (plan) startAITrade(ai, trader, plan);
+      }
       const coLocated = state.ais.find((other) => other.alive && other.id !== ai.id && other.x === ai.x && other.y === ai.y);
-      if (state.player.alive && state.player.x === ai.x && state.player.y === ai.y) createStandoff("P", ai.id);
-      else if (coLocated && coLocated.faction !== ai.faction) createStandoff(ai.id, coLocated.id);
+      if (trader) continue;
+      if (coLocated && coLocated.faction !== ai.faction) createStandoff(ai.id, coLocated.id);
       continue;
+    }
+  }
+}
+
+function advanceTraderMovement(points) {
+  for (const trader of state.npcs || []) {
+    if (!trader.alive) continue;
+    if (trader.tradingWith) {
+      const tradingAI = state.ais.find((ai) => ai.id === trader.tradingWith);
+      if (tradingAI?.action?.type === "trade" && tradingAI.action.npcId === trader.id) continue;
+      trader.tradingWith = null;
+    }
+    if (!trader.action) {
+      trader.action = chooseAITraderWorldAction(trader);
+      if (trader.action?.type === "scout") logWorld(isPlayerTileVisible(trader.action.x, trader.action.y)
+        ? `🔭 ${trader.name} scouted (${trader.action.x},${trader.action.y}).`
+        : `🔭 ${trader.name} scouted beyond your sight.`, "effect");
+      else if (trader.action?.type === "scavenge") logWorld(`🔍 ${trader.name} started ${trader.action.targetKind === "container" ? "searching" : "scavenging"} · ${trader.action.remaining} points.`, "effect");
+    }
+    if (!trader.action) continue;
+    trader.action.remaining = Math.max(0, trader.action.remaining - points * (isActionSlowedByRain(trader, trader.action) ? 0.5 : 1));
+    if (trader.action.remaining > 0) continue;
+    const action = trader.action;
+    trader.action = null;
+    if (action.type === "scout") {
+      trader.exploredTiles.add(`${action.x},${action.y}`);
+      trader.scoutedTiles.add(`${action.x},${action.y}`);
+      logWorld(isPlayerTileVisible(action.x, action.y)
+        ? `🔭 ${trader.name} finished scouting (${action.x},${action.y}).`
+        : `🔭 ${trader.name} finished scouting beyond your sight.`, "effect");
+      continue;
+    }
+    if (action.type === "scavenge") {
+      resolveScavengeAction(trader, action);
+      continue;
+    }
+    if (action.type === "move" && isAdjacent(trader.x, trader.y, action.x, action.y)) {
+      trader.x = action.x;
+      trader.y = action.y;
+      trader.exploredTiles.add(`${trader.x},${trader.y}`);
+      trader.scoutedTiles.add(`${trader.x},${trader.y}`);
+      logWorld(isPlayerTileVisible(trader.x, trader.y)
+        ? `🧑‍💼 ${trader.name} wandered to (${trader.x},${trader.y}).`
+        : `🧑‍💼 ${trader.name} wandered beyond your sight.`, "effect");
+      const ai = getAliveAIAt(trader.x, trader.y);
+      if (ai) {
+        const plan = chooseAITradePlan(ai, trader);
+        if (plan) startAITrade(ai, trader, plan);
+      }
     }
   }
 }
@@ -160,12 +234,20 @@ function createStandoff(firstId, secondId) {
   const tile = { x: first.x, y: first.y };
   second.x = tile.x;
   second.y = tile.y;
+  for (const unit of [first, second]) {
+    if (unit.action?.type === "trade") {
+      const trader = state.npcs.find((npc) => npc.id === unit.action.npcId);
+      if (trader?.tradingWith === unit.id) trader.tradingWith = null;
+    }
+  }
   first.action = null;
   second.action = null;
   const encounter = { participants: [firstId, secondId], x: tile.x, y: tile.y, remaining: 30, createdAtPoint: state.elapsedPoints || 0, ready: false, resolved: false };
   state.standoffs = state.standoffs || [];
   state.standoffs.push(encounter);
-  logWorld(`👀 ${first.name || first.id} and ${second.name || second.id} share (${tile.x},${tile.y}). 30-point standoff before deciding.`, "battle");
+  logWorld(isPlayerTileVisible(tile.x, tile.y)
+    ? `👀 ${first.name || first.id} and ${second.name || second.id} share (${tile.x},${tile.y}). 30-point standoff before deciding.`
+    : "👀 A 30-point standoff began beyond your sight.", "battle");
   renderAll();
   return encounter;
 }
@@ -246,10 +328,12 @@ function commitAIStandoffIntent(ai, decision) {
   if (decision.action === "retreat" && decision.target) {
     ai.action = { type: "move", x: decision.target.x, y: decision.target.y, remaining: ai.moveCost || MOVE_COST };
     ai.hidden = false;
-    logWorld(`🏃 ${ai.id} chose retreat and will move for ${ai.action.remaining} points.`, "effect");
+    logWorld(isPlayerTileVisible(ai.x, ai.y)
+      ? `🏃 ${ai.id} chose retreat and will move for ${ai.action.remaining} points.`
+      : "🏃 A unit retreated after a standoff beyond your sight.", "effect");
   } else {
     ai.hidden = true;
-    logWorld(`🫥 ${ai.id} chose to hide.`, "effect");
+    logWorld(isPlayerTileVisible(ai.x, ai.y) ? `🫥 ${ai.id} chose to hide.` : "🫥 A unit hid after a standoff beyond your sight.", "effect");
   }
 }
 
@@ -278,15 +362,17 @@ function resolveAIStandoff(encounter) {
     const target = getNeighbors(unit.x, unit.y).find((tile) => !isTileOccupiedByOther(tile.x, tile.y, unit.id));
     if (target) {
       unit.action = { type: "move", x: target.x, y: target.y, remaining: unit.moveCost || MOVE_COST };
-      logWorld(`🏃 ${unit.id} chose retreat after the standoff; moving to (${target.x},${target.y}) for ${unit.action.remaining} points.`, "effect");
+      logWorld(isPlayerTileVisible(unit.x, unit.y)
+        ? `🏃 ${unit.id} chose retreat after the standoff; moving to (${target.x},${target.y}) for ${unit.action.remaining} points.`
+        : "🏃 A unit retreated after a standoff beyond your sight.", "effect");
     } else {
       unit.hidden = true;
-      logWorld(`🫥 ${unit.id} chose to hide in place after the standoff.`, "effect");
+      logWorld(isPlayerTileVisible(unit.x, unit.y) ? `🫥 ${unit.id} chose to hide in place after the standoff.` : "🫥 A unit hid after a standoff beyond your sight.", "effect");
     }
   } else if (units.some((unit) => unit.id !== "P")) {
     const unit = units.find((candidate) => candidate.id !== "P");
     unit.hidden = true;
-    logWorld(`🫥 ${unit.id} chose to hide after the standoff.`, "effect");
+    logWorld(isPlayerTileVisible(unit.x, unit.y) ? `🫥 ${unit.id} chose to hide after the standoff.` : "🫥 A unit hid after a standoff beyond your sight.", "effect");
   }
   finishStandoff(encounter);
 }
