@@ -1,0 +1,199 @@
+/* Movement compass controls */
+.movement-directions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: max-content;
+  margin: 0 auto;
+}
+
+.movement-row { display: flex; gap: 4px; }
+.movement-row.offset { margin-left: 24px; }
+
+.movement-directions .control-dir,
+.movement-center {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  touch-action: manipulation;
+}
+
+.movement-directions .control-dir {
+  border-width: 1px;
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.movement-directions .control-dir:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.movement-directions .dir-scout {
+  border-color: #a78bfa;
+  background: rgba(139, 92, 246, .18);
+}
+
+.movement-directions .dir-move {
+  border-color: #34d399;
+  background: rgba(16, 185, 129, .15);
+}
+
+.movement-center {
+  border: 2px solid #60a5fa;
+  border-radius: 8px;
+  background: rgba(37, 99, 235, .25);
+  color: #fff;
+  font-weight: 900;
+}
+
+.seed-controls #btnPause {
+  border-color: #60a5fa;
+  background: rgba(37, 99, 235, .18);
+  color: #dbeafe;
+  font-weight: 800;
+}
+
+.tile.tile-inspected {
+  outline: 3px solid #fbbf24;
+  outline-offset: 1px;
+  z-index: 2;
+}
+
+.tile-occupants,
+.encounter-panel {
+  margin-top: 8px;
+  font-size: .76rem;
+}
+
+.occupants-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.tile-occupants ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tile-occupants li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+}
+
+.tile-occupants li small,
+.tile-occupants > small {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.tile-occupants .occupant-empty {
+  color: var(--muted);
+}
+
+.encounter-panel {
+  border-color: rgba(251, 191, 36, .48);
+  background: rgba(120, 82, 12, .18);
+}
+
+.encounter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.encounter-actions button {
+  flex: 1 1 90px;
+}
+
+.floor-item-label {
+  display: block;
+  max-width: 72px;
+  overflow: hidden;
+  color: #fde68a;
+  font-size: .5rem;
+  line-height: 1.05;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile-list-title {
+  margin: 7px 0 2px;
+  color: var(--muted);
+  font-size: .63rem;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.tile-occupants .tile-object {
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tile-row-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 38px;
+  padding: 5px 7px;
+  text-align: left;
+  font-size: .68rem;
+  touch-action: manipulation;
+}
+
+.tile-row-select.selected {
+  border-color: #60a5fa;
+  background: rgba(37, 99, 235, .18);
+}
+
+.tile-row-action,
+#btnCancelAction {
+  flex: 0 0 auto;
+  min-width: 72px;
+  min-height: 38px;
+  padding: 5px 10px;
+  font-size: .65rem;
+  touch-action: manipulation;
+}
+
+.tile-container-item {
+  margin-left: 12px;
+  border-left: 2px solid rgba(148, 163, 184, .24);
+  padding-left: 6px !important;
+}
+
+.cancel-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 8px 0;
+  padding: 10px;
+  border: 1px solid rgba(248, 113, 113, .5);
+  border-radius: 10px;
+  background: rgba(127, 29, 29, .2);
+  font-size: .75rem;
+}
+
+.cancel-confirm > span {
+  color: var(--muted);
+}
+
+.cancel-confirm > div {
+  display: flex;
+  gap: 7px;
+}
+
+.cancel-confirm > div button {
+  flex: 1 1 0;
+}
